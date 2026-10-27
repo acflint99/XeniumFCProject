@@ -151,17 +151,17 @@ standardize_broad_dotplot <- function(plot, label_order = celltype_order) {
 
 markers <- list(
   "RL" = c("MKI67", "LTBP1", "OTX2"),
-  "UBC" = c("EOMES"),
+  "UBC" = c("EOMES", "GRIA2", "TRPC3"),
   "Granule" = c("ATOH1", "PAX6", "NEUROD1", "RELN"),
+  "eCN" = c("SLC17A6", "MEIS2", "NEUROD2"),
   "VZ" = c("PRDM13", "ASCL1"),
   "Purkinje" = c("FOXP2", "CALB1", "DAB1"),
   "GABA" = c("PAX2", "GAD1", "GAD2"),
   "Glia" = c("SOX9", "TNC"),
   "OPC" = c("PDGFRA", "OLIG1"),
   "Meninges" = c("FOXC1", "SLC7A11"),
-  "Vascular" = c("CLDN5", "PECAM1", "PDGFRB", "ABCC9", "KCNJ8"),
+  "Vascular" = c("CLDN5", "PECAM1"),
   "Immune" = c("P2RY12"),
-  "eCN" = c("SLC17A6", "MEIS2", "NEUROD2"),
   "Cycling Cells" = c("TOP2A", "MKI67", "CENPF")
 )
 
@@ -215,7 +215,7 @@ vz_markers <- list(
   "Microglia" = c(
     "P2RY12", "AIF1", "TYROBP", "C1QB", "SLCO2B1", "OLFML3", "ITM2A"
   ),
-  "Vascular contrast" = c("CLDN5", "PECAM1", "KDR", "EPAS1")
+  "Vascular contrast" = c("CLDN5", "PECAM1")
 )
 
 # 1. Define the subcluster order (shared across scripts)
@@ -451,7 +451,7 @@ rl_other_markers <- list(
   "eCN" = c("SLC17A6", "MEIS2", "NTNG2"),
   "GABA Progenitors" = c("PAX2", "GAD1", "GAD2"),
   "Microglia" = c("P2RY12", "SLCO2B1", "OLFML3"),
-  "Vascular" = c("CLDN5", "PECAM1", "KDR")
+  "Vascular" = c("CLDN5", "PECAM1")
 )
 
 validate_compact_marker_panel(

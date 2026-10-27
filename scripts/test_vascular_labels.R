@@ -18,7 +18,10 @@ for (x in list(palette$cluster_colors, palette$markers, palette$rl_palette, pale
 stopifnot(!anyDuplicated(palette$celltype_order), !"Endothelial" %in% palette$celltype_order,
           !"Pericytes" %in% palette$celltype_order,
           "Pericytes" %in% palette$master_subcluster_order,
-          all(c("CLDN5", "PECAM1", "PDGFRB", "ABCC9", "KCNJ8") %in% palette$markers$Vascular),
+          identical(palette$markers$Vascular, c("CLDN5", "PECAM1")),
+          identical(palette$markers$UBC, c("EOMES", "GRIA2", "TRPC3")),
+          identical(palette$rl_other_markers$Vascular, c("CLDN5", "PECAM1")),
+          identical(palette$vz_markers[["Vascular contrast"]], c("CLDN5", "PECAM1")),
           identical(palette$cluster_colors[["Vascular"]], "#FF1A1A"))
 expect_error <- function(expr) stopifnot(inherits(tryCatch(force(expr), error = identity), "error"))
 expect_error(harmonize_vascular_reference_labels(c("Vascular", NA_character_)))

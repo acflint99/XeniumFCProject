@@ -6,7 +6,33 @@ Aldinger already maps the original `13-Endothelial` and `16-Pericytes` source ke
 
 Remaining literal Endothelial strings in active code are intentional ingestion keys, rejection checks, and synthetic test fixtures. Original reference metadata and scientific review notes are retained as provenance. Historical folders and the out-of-scope Giotto script are untouched. Original-reference validation still reports native published annotations; these are source evidence, not assigned Xenium labels.
 
-The Vascular broad DotPlot marker group combines the existing gene sets: CLDN5, PECAM1, PDGFRB, ABCC9 and KCNJ8. No new marker genes were introduced. Former Endothelial contrast/plot headings are renamed Vascular without changing their genes. The existing red Vascular color is retained, while Pericytes keeps its fine-subcluster color.
+As approved on 2026-10-27, broad and RL Vascular DotPlot groups and the VZ
+vascular-contrast panels display only CLDN5 and PECAM1. The mixed RL
+immune/vascular review panel retains its immune genes and those two vascular
+genes. Vascular identity still includes Endothelial and Pericytes; these two
+display genes emphasize the endothelial component and may be weak in pericytes.
+The existing red Vascular color is retained, while Pericytes keeps its
+fine-subcluster color. This display change does not recalculate labels or QC.
+Existing DotPlots and report pages need refreshing to show it; focused review
+marker signatures also change, so fresh review evidence must match the new
+panel before any subsequent label application. No plots or RDS are regenerated
+by editing these lists. Parsing the three changed R files and running the small
+palette check should take under one minute, without analysis RDS reads.
+
+The approved broad UBC DotPlot group now displays EOMES, GRIA2 and TRPC3.
+EOMES is retained as the identity anchor; GRIA2/TRPC3 are supporting display
+genes, not new identity rules. Regional lineage panels keep their established
+marker sets. To refresh current resolution-5 consensus DotPlots and both report
+variants without rerunning QC, transfer the updated palette, review markers,
+test and this guide, then use the existing `submit_xenium_consensus_reports.sh`
+helper with `--dry-run` followed by `--submit`. This intentionally replaces
+DotPlots and report page caches/PDFs; preserve prior figures first if needed.
+It does not rewrite analysis RDS, rerun clustering, or apply new QC thresholds.
+Expected runtime is 1-5 minutes per DotPlot task, 3-15 minutes per report-page
+task, and 1-5 minutes for merging. For 41 samples at concurrency six, allow
+about 29-145 minutes for the dependent chain, excluding queue wait (low
+confidence, existing plot-workflow estimates). Path-only preflight takes
+roughly 1-3 minutes and loads no analysis RDS.
 
 ## Scientific effect and outputs requiring regeneration
 

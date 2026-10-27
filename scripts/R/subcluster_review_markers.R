@@ -32,7 +32,7 @@ rl_focused_review_markers <- list(
     "OLIG1", "OLIG2", "PDGFRA", "SOX10", "FOXJ1", "PIFO", "TTR"
   ),
   "Immune / vascular" = c(
-    "P2RY12", "AIF1", "TYROBP", "C1QB", "CLDN5", "PECAM1", "KDR", "EPAS1"
+    "P2RY12", "AIF1", "TYROBP", "C1QB", "CLDN5", "PECAM1"
   )
 )
 
@@ -94,7 +94,7 @@ vz_focused_review_markers <- list(
     "P2RY12", "AIF1", "TYROBP", "C1QB", "SLCO2B1", "OLFML3", "ITM2A"
   ),
   "Vascular contrast" = c(
-    "CLDN5", "PECAM1", "KDR", "EPAS1"
+    "CLDN5", "PECAM1"
   ),
   "Granule contrast" = c("ATOH1", "SFRP1", "CXCR4", "MYCN", "NHLH1", "SLC17A7")
 )
