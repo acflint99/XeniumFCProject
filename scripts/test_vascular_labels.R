@@ -19,7 +19,13 @@ stopifnot(!anyDuplicated(palette$celltype_order), !"Endothelial" %in% palette$ce
           !"Pericytes" %in% palette$celltype_order,
           "Pericytes" %in% palette$master_subcluster_order,
           identical(palette$markers$Vascular, c("CLDN5", "PECAM1")),
-          identical(palette$markers$UBC, c("EOMES", "GRIA2", "TRPC3")),
+          identical(palette$markers$UBC, c("EOMES", "CBLN1", "GRIA2", "TRPC3")),
+          identical(palette$markers$eCN, c("SLC17A6", "MEIS2")),
+          !"Cycling Cells" %in% names(palette$precorrected_broad_markers()),
+          identical(
+            palette$reference_dotplot_identities(c("RL", "Granule", "eCN", "Cycling Cells", "Unresolved", "Unknown")),
+            c("RL", "Granule", "eCN")
+          ),
           identical(palette$rl_other_markers$Vascular, c("CLDN5", "PECAM1")),
           identical(palette$vz_markers[["Vascular contrast"]], c("CLDN5", "PECAM1")),
           identical(palette$cluster_colors[["Vascular"]], "#FF1A1A"))
