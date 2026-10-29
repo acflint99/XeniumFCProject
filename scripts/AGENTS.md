@@ -71,7 +71,9 @@
 
 ## Git and renv follow-up
 
-- After major code changes, always suggest an appropriate Git checkpoint: review `git status` and `git diff`, run relevant validation, and then commit the completed logical unit if the user is ready.
+- Remind the user to make a Git checkpoint after every completed logical change, including small fixes to scripts, configuration, launchers, or documentation; do not wait for major changes or a large backlog.
+- During longer work, suggest a checkpoint when a coherent, validated unit is complete and before moving to an unrelated change. Avoid repeating the reminder when nothing new is ready to commit.
+- At each checkpoint, inspect `git status` and `git diff` when a checkout is available, run relevant lightweight validation, and provide copy-paste commands with explicit file paths and a focused commit message. If only the Cheaha checkout has Git, clearly identify the commands as commands for the user to run there. Keep backups, generated outputs, and unrelated files out of staging.
 - After major changes involving R packages, package versions, or the R environment, always suggest checking `renv::status()` and updating `renv.lock` with `renv::snapshot()` when appropriate.
 - Do not recommend an `renv::snapshot()` solely because analysis code changed when the package environment did not change.
 - Clearly distinguish suggested follow-up commands from actions already performed. Never create a Git commit, push changes, or update `renv.lock` without the user's authorization.
