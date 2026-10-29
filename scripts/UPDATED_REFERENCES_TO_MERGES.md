@@ -97,8 +97,10 @@ after gene restriction. They do not rerun Harmony or recluster.
 
 Then: validate final references/panel/taxonomy -> all three transfer arrays
 (41 tasks each, concurrency 3 each) -> consensus table build -> consensus apply
-(41 tasks, concurrency 6). Two evidence paths follow in parallel:
+(41 tasks, concurrency 6). Three paths follow in parallel:
 
+- consensus report pages (manifest-sized array, concurrency 6) -> both merged
+  consensus PDFs (all cells and known-only), ordered by PCW;
 - broad scores (123 tasks, concurrency 6) -> threshold calibration;
 - Unknown QC audit (41 tasks, concurrency 3) -> combined QC tables/PDF.
 
@@ -114,6 +116,76 @@ Calibration tables are under
 `outputs/validation/broad_reference_workflow/03_calibration/tables/`.
 The Unknown workflow prints its combined review-template and PDF paths in the
 compilation log. Do not populate decisions from old Unknown IDs.
+
+### Recover missing Stage-03 consensus PDFs after annotation has completed
+
+Upload `submit_updated_references_to_merges.sh`,
+`submit_xenium_consensus_reports.sh`, `color_palette.R`,
+`R/dotplot_helpers.R`, and
+`run_xenium_annotate_03_apply_consensus_resolution5_all_samples_weighted2of3.slurm`.
+Keep both existing resolution-5 report launchers and the report R driver in sync.
+Future annotation submissions now include report pages and merging in their
+submission ledger; do not resubmit annotation solely to recover reports.
+
+From the project root in the Intel R environment above, run this block to
+refresh the existing standalone consensus DotPlots and both PDF variants.
+It reads saved consensus objects, with no label transfer, consensus application,
+marker testing or RDS writes. It deliberately replaces the DotPlot figures and
+report pages/PDFs to apply the corrected display order. Other figures and
+analysis objects are preserved. Retain copies first if old figures are needed.
+
+```bash
+bash scripts/submit_xenium_consensus_reports.sh --dry-run
+bash scripts/submit_xenium_consensus_reports.sh --submit
+```
+
+Preflight inspects paths, task maps and the small metadata spreadsheet; no RDS
+is loaded. Allow **1–5 minutes** for the complete preflight. DotPlot-only refresh
+is estimated at **1–5 minutes/task**, **7–35 minutes for 41 tasks at concurrency
+six**. Rendering both report variants is estimated at **3–15 minutes/task**,
+**21–105 minutes at concurrency six**, followed by **1–5 minutes** for merging.
+The sequential recovery chain is therefore approximately **29–145 minutes**,
+excluding queue wait and preflight. These are low-confidence estimates from
+static inspection and existing report documentation; resource history has no
+completed consensus-report measurements. Existing requested limits remain
+2 hours/task for DotPlots/pages and 30 minutes for merging.
+
+Outputs remain under
+`outputs/xenium/annotation/03_consensus_labels_weighted_2of3/plots/`:
+`Xenium_Consensus_Res5_Weighted2of3_All_Samples_Report.pdf` and
+`Xenium_Consensus_Res5_Weighted2of3_All_Samples_KnownOnly_Report.pdf`.
+Each must have one page per active manifest sample (currently 41). Run
+`Rscript --max-ppsize=500000 scripts/audit_xenium_merged_outputs.R --dry-run`
+after completion (about 1–3 minutes; reads small tables/PDF headers, no RDS).
+Check the two Consensus PDF rows for PRESENT and the expected page count;
+other audit rows describe separate outputs. Inspect a report page to confirm
+the eCN marker strip follows Granule. Collect timings with
+`sacct -j JOB_IDS --format=JobID,Elapsed,State,MaxRSS,ReqMem,AllocCPUS,ExitCode -P`.
+
+The shared DotPlot helper now places eCN immediately after Granule whenever
+both named marker groups are present, including assembled regional/combined
+panels. Shared-gene ownership is resolved before display reordering. Broad
+marker lists also use that order, covering Sepp's manually constructed DotPlot.
+Specialized panels lacking a Granule group retain their existing order. This
+is display-only: existing other reference/regional/combined figures need their
+usual plot-only regeneration to show it; their RDS files remain valid.
+
+Suggested Git checkpoint after syncing and validation, on the Cheaha checkout
+(the local scripts copy has no Git repository). Review these paths before
+staging; no analysis outputs belong in this commit:
+
+```bash
+cd /home/acflint/R/Projects/XeniumFCProject
+files=(scripts/submit_updated_references_to_merges.sh
+       scripts/submit_xenium_consensus_reports.sh
+       scripts/run_xenium_annotate_03_apply_consensus_resolution5_all_samples_weighted2of3.slurm
+       scripts/color_palette.R scripts/R/dotplot_helpers.R
+       scripts/README.md scripts/UPDATED_REFERENCES_TO_MERGES.md)
+git status --short
+git diff -- "${files[@]}"
+git add -- "${files[@]}"
+git commit -m "Automate consensus reports and align eCN DotPlot order"
+```
 
 ## Phase 2: apply decisions, route cells, rebuild all regional branches
 

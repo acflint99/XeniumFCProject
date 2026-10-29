@@ -30,12 +30,13 @@ refresh_normalized_layers <- function(assay) {
   grep("^data($|[.])", SeuratObject::Layers(assay, search = NA), value = TRUE)
 }
 
-refresh_marker_panels <- function(kind, identities, review = NULL) {
+refresh_marker_panels <- function(kind, identities, review = NULL,
+                                  precorrected_broad = FALSE) {
   raw_identities <- identities
   raw_identities[raw_identities == "Immune"] <- "Microglia"
   rl_identities <- intersect(rl_subcluster_order, raw_identities)
   panels <- switch(kind,
-    broad = markers,
+    broad = if (precorrected_broad) precorrected_broad_markers() else markers,
     vz = active_vz_dotplot_markers(raw_identities),
     rl = rl_production_marker_panel(rl_identities),
     residual = residual_report_marker_sets(review, residual_shared_marker_panels(), allow_repeated_genes = TRUE),
@@ -146,7 +147,10 @@ refresh_plot_object <- function(object, input_path, output_dir, label_column,
     labels_for_plot[missing_labels] <- ".background"
     object$.palette_refresh_label <- factor(labels_for_plot, levels = c(rev(identity_order), ".background"))
     Seurat::Idents(object) <- ".palette_refresh_label"
-    panels <- refresh_marker_panels(kind, observed, review)
+    panels <- refresh_marker_panels(
+      kind, observed, review,
+      precorrected_broad = kind == "broad" && label_column == "consensus_label"
+    )
     if (!length(panels) || any(!lengths(panels))) stop("No valid marker panels for ", title)
     availability <- data.frame(group = rep(names(panels), lengths(panels)),
                                gene = unlist(panels, use.names = FALSE), stringsAsFactors = FALSE)

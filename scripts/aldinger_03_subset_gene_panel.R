@@ -100,10 +100,13 @@ saveRDS(AldingerSubset_newUMAP, file = file.path(RDS_path, "Aldinger_newClusters
 # =====================================================
 # Check key cell type markers via DotPlot
 # =====================================================
-# Reverse the celltype_order so that they display top-to-bottom logically on the y-axis
+# Reference DotPlots omit retired state/uncertainty labels while retaining all
+# configured marker panels as contrast features.
+dotplot_levels <- reference_dotplot_identities(AldingerSubset_newUMAP$clusters_refined)
+if (!length(dotplot_levels)) stop("No retained biological Aldinger labels for the reference DotPlot.")
 Idents(AldingerSubset_newUMAP) <- factor(
   AldingerSubset_newUMAP$clusters_refined, 
-  levels = rev(celltype_order)
+  levels = rev(intersect(celltype_order, unique(AldingerSubset_newUMAP$clusters_refined)))
 )
 
 # Use only configured markers that are present in the active panel assay.
@@ -121,6 +124,7 @@ p3 <- workflow_dotplot(
   AldingerSubset_newUMAP,
   features = existing_markers,
   assay = dotplot_assay,
+  idents = rev(dotplot_levels),
   col.min = broad_dotplot_col_min,
   col.max = broad_dotplot_col_max,
   dot.min = broad_dotplot_dot_min / 100,
@@ -128,19 +132,20 @@ p3 <- workflow_dotplot(
   scale.min = broad_dotplot_dot_min,
   scale.max = broad_dotplot_dot_max
 )
-p3 <- standardize_broad_dotplot(p3) +
+p3 <- standardize_broad_dotplot(p3, dotplot_levels) +
   ggtitle("High-Specificity Marker Expression by Cluster")
+p3_display <- patchwork::wrap_elements(full = workflow_dotplot_grob(p3))
 
 # 1. Save Dotplot using CairoTIFF
 CairoTIFF(filename = file.path(plot_path, "AldingerDotPlot_newclusters_5k_newUMAP50v2_markers.tiff"),
           width = 10, height = 6, units = "in", res = 600)
-print(p3)
+print(p3_display)
 dev.off()
 
 # 2. Save Dotplot as PDF
 ggplot2::ggsave(
   filename = file.path(plot_path, "AldingerDotPlot_newclusters_5k_newUMAP50v2_markers.pdf"), 
-  plot = p3, 
+  plot = p3_display, 
   width = 10, 
   height = 6,
   device = grDevices::cairo_pdf

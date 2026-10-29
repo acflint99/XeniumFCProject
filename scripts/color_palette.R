@@ -149,11 +149,28 @@ standardize_broad_dotplot <- function(plot, label_order = celltype_order) {
     ggplot2::scale_y_discrete(limits = rev(label_order), drop = FALSE)
 }
 
+# Reference DotPlots show only biological labels represented in the reference
+# object. Retired state/uncertainty labels are omitted from the identity axis,
+# but their marker panels may still be displayed as contrast features.
+reference_dotplot_identities <- function(labels) {
+  observed <- unique(as.character(labels))
+  observed <- observed[!is.na(observed) & nzchar(observed)]
+  setdiff(intersect(celltype_order, observed),
+          c("Cycling Cells", "Unresolved", "Unknown"))
+}
+
+# Consensus reports precede corrected-broad-label application. They retain the
+# recorded Cycling Cells identity but do not use cell-cycle markers as a broad
+# lineage display panel.
+precorrected_broad_markers <- function() {
+  markers[names(markers) != "Cycling Cells"]
+}
+
 markers <- list(
   "RL" = c("MKI67", "LTBP1", "OTX2"),
-  "UBC" = c("EOMES", "GRIA2", "TRPC3"),
+  "UBC" = c("EOMES", "CBLN1", "GRIA2", "TRPC3"),
   "Granule" = c("ATOH1", "PAX6", "NEUROD1", "RELN"),
-  "eCN" = c("SLC17A6", "MEIS2", "NEUROD2"),
+  "eCN" = c("SLC17A6", "MEIS2"),
   "VZ" = c("PRDM13", "ASCL1"),
   "Purkinje" = c("FOXP2", "CALB1", "DAB1"),
   "GABA" = c("PAX2", "GAD1", "GAD2"),

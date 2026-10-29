@@ -164,7 +164,10 @@ for (assay in assay_names) {
 # export new Seurat object as .rds ----
 saveRDS(ScienceSubset_newUMAP, file = file.path(RDS_path, "Science_newClusters_newUMAPv2_5k.rds"))
 
-# Reverse the celltype order for the DotPlot so the y-axis renders top-to-bottom
+# Reference DotPlots omit retired state/uncertainty labels while retaining
+# configured marker panels as contrast features.
+dotplot_levels <- reference_dotplot_identities(ScienceSubset_newUMAP$clusters_refined)
+if (!length(dotplot_levels)) stop("No retained biological Science labels for the reference DotPlot.")
 Idents(ScienceSubset_newUMAP) <- factor(
   ScienceSubset_newUMAP$clusters_refined, 
   levels = rev(intersect(celltype_order, unique(ScienceSubset_newUMAP$clusters_refined)))
@@ -184,6 +187,7 @@ p3 <- workflow_dotplot(
   ScienceSubset_newUMAP,
   features = existing_markers,
   assay = dotplot_assay,
+  idents = rev(dotplot_levels),
   col.min = broad_dotplot_col_min,
   col.max = broad_dotplot_col_max,
   dot.min = broad_dotplot_dot_min / 100,
@@ -191,18 +195,19 @@ p3 <- workflow_dotplot(
   scale.min = broad_dotplot_dot_min,
   scale.max = broad_dotplot_dot_max
 )
-p3 <- standardize_broad_dotplot(p3) +
+p3 <- standardize_broad_dotplot(p3, dotplot_levels) +
   ggtitle("High-Specificity Marker Expression by Cluster")
+p3_display <- patchwork::wrap_elements(full = workflow_dotplot_grob(p3))
 
 CairoTIFF(filename = file.path(plot_path, "ScienceDotPlot_newClusters_5k_newUMAP50v2_markers.tiff"), 
           width = 10, height = 6, units = "in", res = 600)
-print(p3)
+print(p3_display)
 dev.off()
 
 # 2. Save Dotplot as PDF
 ggplot2::ggsave(
   filename = file.path(plot_path, "ScienceDotPlot_newclusters_5k_newUMAP50v2_markers.pdf"), 
-  plot = p3, 
+  plot = p3_display, 
   width = 10, 
   height = 6,
   device = grDevices::cairo_pdf

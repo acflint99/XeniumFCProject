@@ -142,6 +142,7 @@ export APPROVED_QC_WRITE=no
 Rscript --max-ppsize=500000 -e "$qc_review_code"
 Rscript --max-ppsize=500000 scripts/validate_config.R --check-files
 run_dry scripts/xenium_unknown_02_compile_qc_review.R --dry-run
+run_dry scripts/xenium_broad_02_score_clusters.R --dry-run 1
 run_dry scripts/xenium_broad_03_compile_calibration.R --dry-run
 
 cohort=config/new_samples_20261014.txt
@@ -149,8 +150,11 @@ cohort=config/new_samples_20261014.txt
 task_map=$(Rscript --max-ppsize=500000 scripts/xenium_unknown_03_apply_qc_review.R --list)
 all_ids=$(printf '%s\n' "$task_map" | awk '$1 ~ /^[0-9]+$/ {print $1}' | paste -sd, -)
 new_ids=$(printf '%s\n' "$task_map" | awk 'NR==FNR {if(NF) ids[$1]=1; next} $1 ~ /^[0-9]+$/ && $2 in ids {print $1}' "$cohort" - | paste -sd, -)
-[[ -n $all_ids && -n $new_ids ]] || { echo "Task mapping is empty." >&2; exit 2; }
+broad_task_map=$(Rscript --max-ppsize=500000 scripts/xenium_broad_02_score_clusters.R --list)
+broad_task_count=$(printf '%s\n' "$broad_task_map" | awk '$1 ~ /^[0-9]+$/ {count++} END {print count+0}')
+[[ -n $all_ids && -n $new_ids && $broad_task_count -gt 0 ]] || { echo "Task mapping is empty." >&2; exit 2; }
 echo "QC provenance refresh: $all_ids at concurrency 3"
+echo "Broad score refresh: $broad_task_count tasks at concurrency 6"
 echo "New VZ/RL splits: $new_ids at concurrency 3 per branch"
 [[ $mode == --submit ]] || exit 0
 
@@ -184,7 +188,9 @@ submit_job() {
 }
 qc_compile=$(submit_job --export=ALL,UNKNOWN_QC_COMPILE_OVERWRITE=true scripts/run_xenium_unknown_02_compile_qc_review.slurm)
 echo "QC report refresh: $qc_compile"
-broad_compile=$(submit_job --export=ALL,BROAD_CALIBRATION_OVERWRITE=true scripts/run_xenium_broad_03_compile_calibration.slurm)
+broad_scores=$(submit_job --array="1-${broad_task_count}%6" --export=ALL,BROAD_SCORE_OVERWRITE=true scripts/run_xenium_broad_02_score_clusters.slurm)
+echo "Broad score refresh: $broad_scores"
+broad_compile=$(submit_job --dependency="afterok:$broad_scores" --export=ALL,BROAD_CALIBRATION_OVERWRITE=true scripts/run_xenium_broad_03_compile_calibration.slurm)
 echo "Broad calibration refresh: $broad_compile"
 qc_apply=$(submit_job --array="${all_ids}%3" --dependency="afterok:$qc_compile" --export=ALL,UNKNOWN_QC_APPLY_OVERWRITE=true scripts/run_xenium_unknown_03_apply_qc_review.slurm)
 echo "QC provenance refresh: $qc_apply"
@@ -208,6 +214,6 @@ verify=$(submit_job --job-name=Xen_new_split_verify --dependency="afterok:$vz:$r
   --error=/home/acflint/R/Projects/XeniumFCProject/logs/Xen_new_split_verify_%j.err \
   --export=ALL --wrap='bash scripts/finish_xenium_new_samples_20261015.sh --verify')
 echo "Final 14-file check: $verify"
-printf '%s\n' "$qc_compile" "$broad_compile" "$qc_apply" "$broad_apply" "$combine" "$routes" "$vz" "$rl" "$verify" > "$backup_root/job_ids.txt"
+printf '%s\n' "$qc_compile" "$broad_scores" "$broad_compile" "$qc_apply" "$broad_apply" "$combine" "$routes" "$vz" "$rl" "$verify" > "$backup_root/job_ids.txt"
 echo "Submitted. This helper has finished; the queued jobs run independently of this terminal."
 echo "If submission stops partway through, inspect printed job IDs before retrying."

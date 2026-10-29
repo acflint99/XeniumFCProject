@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Four dependency chains, separated only by scientific review gates.
+# Optional QC restart plus four chains separated by scientific review gates.
 # Dry-runs inspect paths/CSV tables/task maps, never large RDS objects.
 # Runtime estimates and required manual decisions: UPDATED_REFERENCES_TO_MERGES.md.
 set -euo pipefail
 if [[ $# -ne 2 || ! $2 =~ ^--(dry-run|submit)$ ]]; then
-  echo "Usage: bash scripts/submit_updated_references_to_merges.sh {annotation|regions|postqc|merges} --dry-run|--submit" >&2
+  echo "Usage: bash scripts/submit_updated_references_to_merges.sh {preprocess|annotation|regions|postqc|merges} --dry-run|--submit" >&2
   exit 2
 fi
 phase=$1
 mode=$2
-case "$phase" in annotation|regions|postqc|merges) ;; *) echo "Unknown phase: $phase" >&2; exit 2 ;; esac
+case "$phase" in preprocess|annotation|regions|postqc|merges) ;; *) echo "Unknown phase: $phase" >&2; exit 2 ;; esac
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd -- "$script_dir/.."
+reuse_references=${QC_RERUN_REUSE_REFERENCES:-false}
+[[ $reuse_references == true || $reuse_references == false ]] || { echo 'QC_RERUN_REUSE_REFERENCES must be true or false.' >&2; exit 2; }
+if [[ $phase == preprocess || $reuse_references == true ]]; then
+  : "${REFERENCE_REFRESH_RUN_ID:?Set a fresh run ID for the QC rerun and retain it across all phases}"
+fi
 run_id=${REFERENCE_REFRESH_RUN_ID:-updated_reference_labels_20261022}
 [[ $run_id =~ ^[A-Za-z0-9_-]+$ ]] || { echo "Invalid REFERENCE_REFRESH_RUN_ID" >&2; exit 2; }
 run_dir="outputs/reference_label_refresh_runs/$run_id"
@@ -38,7 +43,7 @@ check_r() {
 task_count() {
   local map
   map=$(Rscript --max-ppsize=500000 "$@" --list)
-  printf '%s\n' "$map" | awk -F '\t' '
+  printf '%s\n' "$map" | awk '
     $1 ~ /^[0-9]+$/ {n++; if ($1 != n || NF < 2 || $2 == "") bad=1}
     END {if (!n || bad) exit 2; print n}'
 }
@@ -93,7 +98,7 @@ science_reviewed_path=$(printf '%s\n' "$active_paths" | awk -F '\t' '$1=="SCIENC
 [[ -n $science_reviewed_path ]] || { echo "Cannot resolve reviewed Science source path." >&2; exit 2; }
 science_needs_reviewed=false
 [[ -s $config_path && -s $manifest_path ]] || { echo "Cannot resolve active configuration/manifest." >&2; exit 2; }
-if [[ $phase != annotation ]]; then
+if [[ $phase != annotation && $phase != preprocess ]]; then
   cmp -s "$manifest_path" "$run_dir/samples_annotation.csv" || { echo "Sample manifest differs from this run's annotation snapshot." >&2; exit 2; }
   cmp -s "$config_path" "$run_dir/config_annotation.yml" || { echo "Configuration differs from this run's annotation snapshot; review before mixing phases." >&2; exit 2; }
 fi
@@ -102,8 +107,38 @@ b=$(task_count scripts/xenium_broad_02_score_clusters.R)
 [[ $b -eq $((3*n)) ]] || { echo "Broad task map must contain three references per sample." >&2; exit 2; }
 printf 'Manifest: %s biological samples; %s reference-score tasks.\n' "$n" "$b"
 case "$phase" in
+  preprocess)
+    single_n=$(task_count scripts/xenium_preprocess_single_slides.R)
+    split_n=$(task_count scripts/xenium_preprocess_split_slides.R)
+    [[ $((single_n + split_n)) -eq $n ]] || { echo 'Preprocessing layout task counts do not cover the manifest.' >&2; exit 2; }
+    for task in $(seq 1 "$single_n"); do
+      check_r scripts/xenium_preprocess_single_slides.R --from-cropped --dry-run "$task"
+    done
+    for task in $(seq 1 "$split_n"); do
+      check_r scripts/xenium_preprocess_split_slides.R --from-cropped --dry-run "$task"
+    done
+    for required in run_xenium_preprocess_single_slides.slurm run_xenium_preprocess_split_slides.slurm run_xenium_preprocess_04_resolution5_clustered.slurm; do
+      [[ -s scripts/$required ]] || { echo "Missing preprocessing launcher: scripts/$required" >&2; exit 2; }
+    done
+    echo 'Rebuild QC and baseline processing from saved crops, then rebuild production resolution-5 clusters. No old graph is reused.'
+    ;;
   annotation)
-    # Check source inputs, not future standardized/panel outputs.
+    if [[ $reuse_references == true ]]; then
+      require_previous_phase preprocess
+      cmp -s "$manifest_path" "$run_dir/samples_preprocess.csv" || { echo 'Manifest differs from preprocessing snapshot.' >&2; exit 2; }
+      cmp -s "$config_path" "$run_dir/config_preprocess.yml" || { echo 'Configuration differs from preprocessing snapshot.' >&2; exit 2; }
+    fi
+    for required in xenium_annotate_03d_plot_report.R run_xenium_annotate_03d_plot_report_resolution5_all_samples_weighted2of3.slurm run_xenium_annotate_03d_plot_report_resolution5_all_samples_weighted2of3_merge.slurm; do
+      [[ -s scripts/$required ]] || { echo "Missing consensus report script: scripts/$required" >&2; exit 2; }
+    done
+    report_n=$(task_count scripts/xenium_annotate_03d_plot_report.R --all-samples-res5 --weighted-2of3)
+    [[ $report_n -eq $n ]] || { echo "Consensus report and annotation task counts differ." >&2; exit 2; }
+    # QC-only restart validates existing prepared references instead of rewriting them.
+    if [[ $reuse_references == true ]]; then
+      check_r scripts/xenium_broad_01_validate_references.R --dry-run
+      check_r -e 'source("scripts/R/config.R"); c <- load_pipeline_config(); ids <- load_sample_manifest(c)$sample_id; p <- get_production_output_paths(c); inputs <- file.path(p$preprocessing_rds_dir,paste0(ids,"_whole_tissue_Res",p$resolution_tag,".rds")); ok <- compact_dry_run("Rebuilt whole-tissue clusters (paths only)",inputs); if(!ok) quit(status=1)'
+    else
+    # Reference-refresh mode checks sources, not future standardized/panel outputs.
     if [[ ! -f $science_reviewed_path ]]; then
       science_needs_reviewed=true
       echo "Reviewed Science RDS is missing; prepend approved resolution-2 mapping, removal and reprocessing (estimated 1-8 h; very low confidence)."
@@ -115,6 +150,7 @@ case "$phase" in
       check_r scripts/science_01_standardize_cell_types.R --dry-run
     fi
     check_r -e 'source("scripts/R/config.R"); c <- load_pipeline_config(); ids <- load_sample_manifest(c)$sample_id; p <- get_production_output_paths(c); inputs <- c(here::here(c$project$outputs_dir,"references","aldinger","rds","Aldinger_seurat_updated.rds"),file.path(c$inputs$published_data_root,"SeppFC","Sepp_hum_sce_final.rds"),resolve_config_path(c$inputs$xenium_panel_genes,c),file.path(p$preprocessing_rds_dir,paste0(ids,"_whole_tissue_Res",p$resolution_tag,".rds"))); ok <- compact_dry_run("Reference sources and existing whole-tissue clusters (no RDS loading)",inputs); if(!ok) quit(status=1)'
+    fi
     ;;
   regions)
     require_previous_phase annotation
@@ -155,19 +191,28 @@ if [[ -f $ledger ]] && awk -F '\t' -v phase="$phase" '$1==phase {found=1} END {e
 fi
 if [[ $mode == --submit ]]; then
   active_names=$(squeue -h -u acflint -o '%j')
-  conflicts=$(printf '%s\n' "$active_names" | awk '/^(Aldinger_|Sepp_|Science_|VZ_|RL_|Residual_|Xenium_(VZ|RL)|Xen_(res5_|broad_|unknown_|VZ_|RL_|residual_|Residual_|Combine|CorrectBroad|CleanMerge|SpatialMerge|RefSimilarity|MetaNeighbor))/')
+  conflicts=$(printf '%s\n' "$active_names" | awk '/^(Aldinger_|Sepp_|Science_|VZ_|RL_|Residual_|Xenium_(VZ|RL)|Xen_(single_preprocess|split_preprocess|res5_|broad_|unknown_|VZ_|RL_|residual_|Residual_|Combine|CorrectBroad|CleanMerge|SpatialMerge|RefSimilarity|MetaNeighbor))/')
   if [[ -n $conflicts ]]; then
     printf 'Wait for these potentially conflicting jobs before submitting a new phase:\n%s\n' "$conflicts" >&2
     exit 2
   fi
-  echo "Replacing this phase's existing derived outputs through protected overwrite flags. Source Xenium clusters are reused."
+  echo "Replacing this phase's existing derived outputs through protected overwrite flags. Phase: $phase; reuse prepared references: $reuse_references."
   mkdir -p "$run_dir" logs
   cp -p "$config_path" "$run_dir/config_${phase}.yml"
   cp -p "$manifest_path" "$run_dir/samples_${phase}.csv"
 fi
 
 case "$phase" in
+  preprocess)
+    single=$(queue_stage qc_single run_xenium_preprocess_single_slides.slurm '' "1-$single_n%3" 'SINGLE_PREPROCESS_FROM_CROPPED=true,SINGLE_PREPROCESS_OVERWRITE=true')
+    split=$(queue_stage qc_split run_xenium_preprocess_split_slides.slurm '' "1-$split_n%3" 'SPLIT_PREPROCESS_FROM_CROPPED=true,SPLIT_PREPROCESS_OVERWRITE=true')
+    queue_stage resolution5 run_xenium_preprocess_04_resolution5_clustered.slurm "$single:$split" "1-$n%4" 'RES5_ALL_OVERWRITE=true' >/dev/null
+    echo 'STOP: verify preprocessing counts/thresholds and resolution-5 completion, then run annotation with QC_RERUN_REUSE_REFERENCES=true.'
+    ;;
   annotation)
+    if [[ $reuse_references == true ]]; then
+      v=$(queue_stage reference_validation run_xenium_broad_01_validate_references.slurm '' '' 'BROAD_REFERENCE_VALIDATION_OVERWRITE=true')
+    else
     a=$(queue_stage Aldinger_standardize run_aldinger_02_standardize_cell_types.slurm '' '' '')
     ap=$(queue_stage Aldinger_panel run_aldinger_03_subset_gene_panel.slurm "$a" '' '')
     s=$(queue_stage Sepp_standardize run_sepp_01_standardize_cell_types.slurm '' '' '')
@@ -179,6 +224,7 @@ case "$phase" in
     c=$(queue_stage Science_standardize run_science_01_standardize_cell_types.slurm "$science_dependency" '' 'SCIENCE_REFERENCE_OVERWRITE=true')
     cp=$(queue_stage Science_panel run_science_02_subset_gene_panel.slurm "$c" '' 'SCIENCE_REFERENCE_OVERWRITE=true')
     v=$(queue_stage reference_validation run_xenium_broad_01_validate_references.slurm "$ap:$sp:$cp" '' 'BROAD_REFERENCE_VALIDATION_OVERWRITE=true')
+    fi
     transfers=()
     for reference in Aldinger Sepp Science; do
       t=$(queue_stage "${reference}_transfer" run_xenium_annotate_01_transfer_resolution5_all_samples.slurm "$v" "1-$n%3" "REFERENCE=$reference,RES5_ALL_ABT_OVERWRITE=true")
@@ -186,11 +232,14 @@ case "$phase" in
     done
     dependencies=$(IFS=:; printf '%s' "${transfers[*]}")
     cbuild=$(queue_stage consensus_build run_xenium_annotate_02_build_consensus_resolution5_all_samples_weighted2of3.slurm "$dependencies" '' 'RES5_ALL_CONSENSUS_OVERWRITE=true')
-    apply=$(queue_stage consensus_apply run_xenium_annotate_03_apply_consensus_resolution5_all_samples_weighted2of3.slurm "$cbuild" "1-$n%6" 'RES5_ALL_W2OF3_OVERWRITE=true')
+    apply=$(queue_stage consensus_apply run_xenium_annotate_03_apply_consensus_resolution5_all_samples_weighted2of3.slurm "$cbuild" "1-$n%6" 'RES5_ALL_W2OF3_OVERWRITE=true,RES5_ALL_W2OF3_DOTPLOT_ONLY=false')
+    pages=$(queue_stage consensus_report_pages run_xenium_annotate_03d_plot_report_resolution5_all_samples_weighted2of3.slurm "$apply" "1-$report_n%6" 'RES5_W2OF3_REPORT_OVERWRITE=true')
+    queue_stage consensus_report_merge run_xenium_annotate_03d_plot_report_resolution5_all_samples_weighted2of3_merge.slurm "$pages" '' 'RES5_W2OF3_REPORT_OVERWRITE=true' >/dev/null
     scores=$(queue_stage broad_scores run_xenium_broad_02_score_clusters.slurm "$apply" "1-$b%6" 'BROAD_SCORE_OVERWRITE=true')
     queue_stage broad_calibration run_xenium_broad_03_compile_calibration.slurm "$scores" '' 'BROAD_CALIBRATION_OVERWRITE=true' >/dev/null
     qc=$(queue_stage unknown_qc run_xenium_unknown_01_audit_qc.slurm "$apply" "1-$n%3" 'UNKNOWN_QC_AUDIT_OVERWRITE=true')
-    queue_stage unknown_qc_compile run_xenium_unknown_02_compile_qc_review.slurm "$qc" '' 'UNKNOWN_QC_COMPILE_OVERWRITE=true' >/dev/null
+    qc_compile=$(queue_stage unknown_qc_compile run_xenium_unknown_02_compile_qc_review.slurm "$qc" '' 'UNKNOWN_QC_COMPILE_OVERWRITE=true')
+    queue_stage unknown_qc_marker_evidence run_xenium_unknown_02a_compile_marker_review.slurm "$qc_compile" '' 'UNKNOWN_QC_MARKER_EVIDENCE_OVERWRITE=true' >/dev/null
     echo "STOP: review broad thresholds and Unknown QC; see the guide before regions."
     ;;
   regions)

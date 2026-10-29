@@ -107,14 +107,17 @@ for (spec in specs) {
       layers <- refresh_normalized_layers(object[[assay]])
       if(!length(layers)) stop("Stored normalized reference data missing: ",entry$input)
       if(length(layers)>1L) object <- SeuratObject::JoinLayers(object,assay=assay,layers="^data($|[.])",new="data")
-      Seurat::Idents(object) <- factor(values,levels=rev(levels))
+      dotplot_levels <- reference_dotplot_identities(values)
+      if (!length(dotplot_levels)) stop("No retained biological reference labels for DotPlot: ", entry$input)
+      Seurat::Idents(object) <- factor(values, levels = rev(levels))
       panels <- refresh_marker_panels("broad",levels)
       features <- lapply(panels,intersect,y=rownames(object[[assay]]))
       features <- features[lengths(features)>0L]
       if(!length(features)) stop("No configured broad markers in the reference assay.")
-      dot <- workflow_dotplot(object,features=features,assay=assay,cluster.idents=FALSE) +
+      dot <- workflow_dotplot(object, features=features, assay=assay,
+                              idents=rev(dotplot_levels), cluster.idents=FALSE) +
         ggplot2::ggtitle("High-Specificity Marker Expression by Cluster")
-      dot <- standardize_broad_dotplot(dot,levels)
+      dot <- standardize_broad_dotplot(dot, dotplot_levels)
       size <- workflow_dotplot_dimensions(dot)
       display <- patchwork::wrap_elements(full=workflow_dotplot_grob(dot))
       save_tiff(display,spec$dot[[1]],size[["width"]],size[["height"]])

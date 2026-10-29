@@ -75,9 +75,17 @@ workflow_dotplot <- function(...) {
   }
   plot <- do.call(Seurat::DotPlot, args)
   if (!is.null(marker_groups)) {
+    # Apply the display convention to every named production panel, including
+    # regional/combined panels assembled independently of the broad palette.
+    # Order after shared-gene assignment so no gene changes its marker group.
+    group_order <- unique(unname(marker_groups))
+    if (all(c("Granule", "eCN") %in% group_order)) {
+      group_order <- group_order[group_order != "eCN"]
+      group_order <- append(group_order, "eCN", after = match("Granule", group_order))
+    }
     plot$data$feature.groups <- factor(
       unname(marker_groups[as.character(plot$data$features.plot)]),
-      levels = unique(unname(marker_groups))
+      levels = group_order
     )
     plot <- plot + ggplot2::facet_grid(
       cols = ggplot2::vars(feature.groups), scales = "free_x", space = "free_x"
