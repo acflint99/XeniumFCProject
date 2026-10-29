@@ -17,6 +17,63 @@ source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "consensus_labels.R"))
 source(here("scripts", "R", "xenium_unknown_qc_review.R"))
 
+# Subsetting a large Xenium FOV with both centroid and segmentation boundaries
+# can exhaust R's maximum protection stack during FOV validation.  The normal
+# path always retains the complete spatial geometry.  This helper is used only
+# after that path raises the specific protection-stack error: it drops polygon
+# boundaries from the derived copy while preserving centroid geometry, cell
+# IDs, expression, and metadata for the downstream point-based regional work.
+drop_segmentation_boundaries <- function(object, sample_id) {
+  image_names <- Images(object)
+  if (!length(image_names)) return(object)
+  dropped <- character()
+  for (image_name in image_names) {
+    boundary_names <- Boundaries(object[[image_name]])
+    segmentation_names <- boundary_names[grepl("segmentation", boundary_names,
+                                               ignore.case = TRUE)]
+    if (!length(segmentation_names)) next
+    retained_names <- setdiff(boundary_names, segmentation_names)
+    if (!length(retained_names)) {
+      stop(sample_id, " image ", image_name,
+           " has no non-segmentation boundary to retain for the fallback subset.")
+    }
+    for (boundary_name in segmentation_names) {
+      object[[image_name]][[boundary_name]] <- NULL
+    }
+    dropped <- c(dropped, paste(image_name, segmentation_names, sep = "/"))
+  }
+  attr(object, "unknown_qc_dropped_segmentation_boundaries") <- dropped
+  object
+}
+
+subset_unknown_qc_object <- function(object, source_path, keep_cells, sample_id) {
+  full_geometry_result <- tryCatch(
+    list(object = subset(object, cells = keep_cells), fallback = FALSE,
+         dropped_boundaries = character()),
+    error = function(error) error
+  )
+  if (!inherits(full_geometry_result, "error")) return(full_geometry_result)
+  if (!grepl("protect\\(\\): protection stack overflow", full_geometry_result$message,
+             fixed = FALSE)) {
+    stop(full_geometry_result)
+  }
+  message(sample_id, ": full-geometry subset exhausted R's protection stack; ",
+          "retrying with centroid-only spatial geometry.")
+  rm(object)
+  invisible(gc(verbose = FALSE))
+  fallback_object <- readRDS(source_path)
+  fallback_object <- drop_segmentation_boundaries(fallback_object, sample_id)
+  dropped_boundaries <- attr(
+    fallback_object, "unknown_qc_dropped_segmentation_boundaries"
+  )
+  attr(fallback_object, "unknown_qc_dropped_segmentation_boundaries") <- NULL
+  list(
+    object = subset(fallback_object, cells = keep_cells),
+    fallback = TRUE,
+    dropped_boundaries = dropped_boundaries
+  )
+}
+
 config <- load_pipeline_config()
 sample_ids <- load_sample_manifest(config)$sample_id
 production_paths <- get_production_output_paths(config)
@@ -219,13 +276,29 @@ if (length(remove_cells)) {
   if (file.exists(filtered_path) && !overwrite) {
     stop("Refusing to overwrite filtered consensus object: ", filtered_path)
   }
-  obj <- subset(obj, cells = setdiff(colnames(obj), remove_cells))
+  keep_cells <- setdiff(colnames(obj), remove_cells)
+  message(sample_id, ": subsetting ", length(keep_cells), " retained cells after removing ",
+          length(remove_cells), " reviewed Unknown cells.")
+  subset_result <- subset_unknown_qc_object(
+    object = obj,
+    source_path = source_path,
+    keep_cells = keep_cells,
+    sample_id = sample_id
+  )
+  obj <- subset_result$object
+  if (!identical(colnames(obj), keep_cells)) {
+    stop(sample_id, " filtered cell IDs do not match the approved retained-cell set.")
+  }
   obj@misc$unknown_qc_review <- list(
     reviewed_manifest = normalizePath(reviewed_path, mustWork = TRUE),
     source_path = normalizePath(source_path, mustWork = TRUE),
     removed_unknown_labels = remove_labels,
-    removed_unknown_cells = length(remove_cells)
+    removed_unknown_cells = length(remove_cells),
+    spatial_geometry = if (isTRUE(subset_result$fallback)) "centroids_only" else "full",
+    dropped_segmentation_boundaries = subset_result$dropped_boundaries
   )
+  message(sample_id, ": saving filtered reviewed copy (spatial geometry: ",
+          obj@misc$unknown_qc_review$spatial_geometry, ").")
   dir.create(rds_dir, recursive = TRUE, showWarnings = FALSE)
   saveRDS(obj, filtered_path, compress = FALSE)
   mapping_path <- filtered_path

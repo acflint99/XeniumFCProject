@@ -29,11 +29,19 @@ export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
 driver_options=()
+preflight_options=(--dry-run)
+if [[ "${SINGLE_PREPROCESS_FROM_CROPPED:-false}" == "true" ]]; then
+  driver_options+=(--from-cropped)
+  preflight_options+=(--from-cropped)
+fi
 if [[ "${SINGLE_PREPROCESS_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi
 
 # Large Xenium segmentation imports can exhaust R's default protection stack.
 # Match the startup safeguard used by production annotation launchers.
+Rscript --max-ppsize=500000 scripts/xenium_preprocess_single_slides.R \
+  "${preflight_options[@]}" "${SLURM_ARRAY_TASK_ID}" || exit 2
+
 Rscript --max-ppsize=500000 scripts/xenium_preprocess_single_slides.R \
   "${driver_options[@]}" "${SLURM_ARRAY_TASK_ID}"

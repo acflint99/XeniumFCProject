@@ -29,10 +29,18 @@ export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
 driver_options=()
+preflight_options=(--dry-run)
+if [[ "${SPLIT_PREPROCESS_FROM_CROPPED:-false}" == "true" ]]; then
+  driver_options+=(--from-cropped)
+  preflight_options+=(--from-cropped)
+fi
 if [[ "${SPLIT_PREPROCESS_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi
 
 # Shared-slide imports use the same loader and need the same stack safeguard.
+Rscript --max-ppsize=500000 scripts/xenium_preprocess_split_slides.R \
+  "${preflight_options[@]}" "${SLURM_ARRAY_TASK_ID}" || exit 2
+
 Rscript --max-ppsize=500000 scripts/xenium_preprocess_split_slides.R \
   "${driver_options[@]}" "${SLURM_ARRAY_TASK_ID}"

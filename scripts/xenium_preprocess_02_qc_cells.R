@@ -4,7 +4,17 @@ library(ggplot2)
 library(patchwork)
 library(here)
 
-qc_xenium <- function(xenium_obj, sample_name) {
+qc_xenium <- function(xenium_obj, sample_name, qc_settings = NULL) {
+  # Only expression maxima are migrated here. Other established rules below stay
+  # unchanged. Active drivers pass the same configuration used for preflight.
+  if (!exists("qc_expression_maxima", mode = "function")) {
+    utils <- c(here("scripts", "R", "config.R"), here("R", "config.R"))
+    utils <- utils[file.exists(utils)]
+    if (!length(utils)) stop("Could not locate R/config.R.")
+    source(utils[[1]], local = TRUE)
+  }
+  if (is.null(qc_settings)) qc_settings <- load_pipeline_config()$qc
+  expression_maxima <- qc_expression_maxima(qc_settings)
   
   # Record starting cell count
   initial_cells <- ncol(xenium_obj)
@@ -41,16 +51,7 @@ qc_xenium <- function(xenium_obj, sample_name) {
   xenium_obj$percent_control[is.na(xenium_obj$percent_control)] <- 0
   
   # -------------------------------
-  # 3. Prepare outputs folder and PDF
-  # -------------------------------
-  qc_plot_dir <- here("outputs", "xenium", "preprocess", "02_qc", "reports")
-  dir.create(qc_plot_dir, recursive = TRUE, showWarnings = FALSE)
-  
-  pdf_file <- file.path(qc_plot_dir, paste0(sample_name, "_QCplots.pdf"))
-  pdf(pdf_file, width = 10, height = 7)
-  
-  # -------------------------------
-  # 4. Determine thresholds (MAD Strategy)
+  # 4. Determine thresholds (MAD lower bounds, fixed expression maxima)
   # -------------------------------
   mad_multiplier <- 3
   min_counts_floor <- 20
@@ -60,18 +61,28 @@ qc_xenium <- function(xenium_obj, sample_name) {
   nCount_med <- median(xenium_obj$nCount_Xenium, na.rm = TRUE)
   nCount_mad <- mad(xenium_obj$nCount_Xenium, na.rm = TRUE)
   nCount_lower <- max(min_counts_floor, nCount_med - (mad_multiplier * nCount_mad))
-  nCount_upper <- quantile(xenium_obj$nCount_Xenium, 0.99, na.rm = TRUE)
+  nCount_upper <- unname(expression_maxima[["nCount_upper"]])
   
   # Calculate MAD for nFeature
   nFeature_med <- median(xenium_obj$nFeature_Xenium, na.rm = TRUE)
   nFeature_mad <- mad(xenium_obj$nFeature_Xenium, na.rm = TRUE)
   nFeature_lower <- max(min_features_floor, nFeature_med - (mad_multiplier * nFeature_mad))
-  nFeature_upper <- quantile(xenium_obj$nFeature_Xenium, 0.99, na.rm = TRUE)
+  nFeature_upper <- unname(expression_maxima[["nFeature_upper"]])
   
   ## Area and Control Thresholds
   area_lower <- 15
   area_upper <- quantile(xenium_obj$cell_area, 0.99, na.rm = TRUE)
   max_control_percent <- 5
+  if (nCount_lower > nCount_upper || nFeature_lower > nFeature_upper) {
+    stop("Sample ", sample_name, ": MAD lower bound exceeds approved fixed expression maximum. No QC outputs written.")
+  }
+  message("QC maxima for ", sample_name, ": transcripts <= ", nCount_upper,
+          "; detected genes <= ", nFeature_upper, "; cell area still uses its sample 99th percentile.")
+
+  qc_plot_dir <- here("outputs", "xenium", "preprocess", "02_qc", "reports")
+  dir.create(qc_plot_dir, recursive = TRUE, showWarnings = FALSE)
+  pdf_file <- file.path(qc_plot_dir, paste0(sample_name, "_QCplots.pdf"))
+  pdf(pdf_file, width = 10, height = 7)
   
   # -------------------------------
   # 4b. Store thresholds in metadata
@@ -84,6 +95,10 @@ qc_xenium <- function(xenium_obj, sample_name) {
     area_lower = area_lower,
     area_upper = area_upper,
     max_control_percent = max_control_percent
+  )
+  xenium_obj@misc$QC_upper_limit_policy <- list(
+    expression = "fixed_config_maxima", max_transcripts = nCount_upper,
+    max_features = nFeature_upper, cell_area = "within_sample_99th_percentile"
   )
   
   # -------------------------------
@@ -231,9 +246,9 @@ qc_xenium <- function(xenium_obj, sample_name) {
     "Applied QC filters:",
     "--------------------------------------------------",
     paste0("  nCount_Xenium: lower = ", round(nCount_lower, 2), ", upper = ", round(nCount_upper, 2)),
-    paste0("    (Calculated via 3 MADs. Median: ", round(nCount_med, 2), " | MAD: ", round(nCount_mad, 2), ")"),
+    paste0("    (Lower: max(20, median - 3 MAD); upper: qc.max_transcripts. Median: ", round(nCount_med, 2), " | MAD: ", round(nCount_mad, 2), ")"),
     paste0("  nFeature_Xenium: lower = ", round(nFeature_lower, 2), ", upper = ", round(nFeature_upper, 2)),
-    paste0("    (Calculated via 3 MADs. Median: ", round(nFeature_med, 2), " | MAD: ", round(nFeature_mad, 2), ")"),
+    paste0("    (Lower: max(10, median - 3 MAD); upper: qc.max_features. Median: ", round(nFeature_med, 2), " | MAD: ", round(nFeature_mad, 2), ")"),
     paste0("  cell_area: lower = ", area_lower, ", upper = ", round(area_upper, 2)),
     paste0("  percent_control: upper = ", max_control_percent, "%")
   )

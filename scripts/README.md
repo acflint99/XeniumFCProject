@@ -47,6 +47,12 @@ all manifest-defined transfers/consensus and regional branches through both
 merges plus post-merge reference validation, stopping for fresh threshold/QC/subcluster-label decisions. eCN enters
 RL and Vascular remains nonregional, as explicitly approved on 2026-10-22.
 It derives 41-sample/123-task bounds; older 34-sample submitters are not used.
+The annotation phase automatically renders and merges both Stage-03 consensus
+PDF variants after consensus application. For missing PDFs after a completed
+run and the consensus DotPlot order refresh, use the recovery block in
+[UPDATED_REFERENCES_TO_MERGES.md](UPDATED_REFERENCES_TO_MERGES.md#recover-missing-stage-03-consensus-pdfs-after-annotation-has-completed).
+At 41 samples and concurrency six, allow roughly 29–145 minutes for the
+DotPlot/report recovery chain, excluding queue wait (low confidence).
 
 ```text
 Xenium import -> cerebellum crop -> cell QC -> PCA/UMAP/neighbors
@@ -237,8 +243,8 @@ The default filters are:
 
 | Metric | Lower threshold | Upper threshold |
 |---|---:|---:|
-| Xenium transcripts | max(20, median − 3 MAD) | 99th percentile |
-| detected Xenium genes | max(10, median − 3 MAD) | 99th percentile |
+| Xenium transcripts | max(20, median − 3 MAD) | 2,000 (fixed; `qc.max_transcripts`) |
+| detected Xenium genes | max(10, median − 3 MAD) | 1,000 (fixed; `qc.max_features`) |
 | cell area | 15 | 99th percentile |
 | control percentage | — | 5% |
 
@@ -246,11 +252,33 @@ QC thresholds are stored in `object@misc$QC_thresholds`. Reports are written
 to `outputs/xenium/preprocess/02_qc/reports/`, and QC-filtered objects are
 written to `outputs/xenium/preprocess/02_qc/rds/`.
 
+The fixed expression maxima were approved on 2026-10-27. Their active values
+come from `config/config.yml`; the lower bounds, cell-area percentile, and
+control rule remain unchanged. To reuse saved crops for the QC/PCA/UMAP/graph
+rerun, both preprocessing drivers now accept `--from-cropped`. Existing outputs
+remain protected by `--overwrite`. See [INITIAL_QC_FIXED_MAXIMA_RERUN.md](INITIAL_QC_FIXED_MAXIMA_RERUN.md)
+for preflight, required file updates, downstream invalidation, and runtime estimates.
+The existing `submit_updated_references_to_merges.sh` now accepts a `preprocess`
+phase to queue saved-crop QC/baseline processing followed by resolution-5
+clustering, and `QC_RERUN_REUSE_REFERENCES=true` for subsequent annotation using
+existing prepared references. It keeps the later scientific review gates.
+Expected saved-crop QC plus baseline processing is 20-90 minutes/sample
+(low confidence); at the existing three tasks per layout array, all 41 samples
+take about 3-14 hours if both arrays sustain six concurrent tasks, excluding queue wait.
+
+For a read-only comparison of the stored expression maxima with candidate fixed
+maxima, use `xenium_preprocess_02b_audit_upper_qc.R`; see
+[UPPER_QC_AUDIT.md](UPPER_QC_AUDIT.md). It validates the exact initial-QC retained
+cell set and exports failure overlaps, spatial/morphology evidence, descriptive
+marker counts, and cell IDs for segmentation review. It does not apply new QC.
+Expected HPC runtime is 2-15 minutes per sample (low confidence, RDS/raw-table
+I/O dominated); list and path-only dry-run modes take under one minute.
+
 There are two active manifest-driven drivers based on input layout:
 
-- `xenium_preprocess_single_slides.R` – 19 biological samples from slides
+- `xenium_preprocess_single_slides.R` – 25 biological samples from slides
   containing one sample; and
-- `xenium_preprocess_split_slides.R` – 15 manually separated biological
+- `xenium_preprocess_split_slides.R` – 16 manually separated biological
   samples from six multi-sample slides.
 
 Both drivers support `--list`, path-only `--dry-run`, protected `--overwrite`,
@@ -1839,12 +1867,17 @@ threshold application. These are low-confidence static estimates until matching
    table's two-decimal area rounding, and derives cell:nucleus area ratio and
    transcripts per cell area. The validation tolerance and maximum observed
    difference are written to each sample's provenance table.
-2. `xenium_unknown_02_compile_qc_review.R` combines all 34 audits and writes the
+2. `xenium_unknown_02_compile_qc_review.R` combines all manifest-sample audits and writes the
    review template, then merges all sample QC PDFs in `config/samples.csv`
    order into `Xenium_Unknown_QC_All_Samples.pdf`.
-3. `xenium_unknown_03_apply_qc_review.R` applies explicit whole-population
+3. `xenium_unknown_02a_compile_marker_review.R` compiles the current
+   consensus-stage top-20 marker workbooks into
+   `04_unknown_qc_review/tables/Xenium_Unknown_QC_Marker_Evidence.csv`.
+   It verifies an exact one-to-one match to the freshly generated QC template
+   and is a read-only diagnostic for the QC decision gate.
+4. `xenium_unknown_03_apply_qc_review.R` applies explicit whole-population
    `keep`/`remove` decisions one sample at a time.
-4. `xenium_unknown_04_build_reference_routes.R` consumes the reviewed
+5. `xenium_unknown_04_build_reference_routes.R` consumes the reviewed
    broad-reference votes and requires agreement from at least two references
    for VZ, RL, or Other. A reference abstains when its reviewed broad score,
    margin, or winner-cell-fraction requirement fails.
@@ -1873,7 +1906,10 @@ sbatch scripts/run_xenium_unknown_01_audit_qc.slurm
 Rscript scripts/xenium_unknown_02_compile_qc_review.R --dry-run
 sbatch scripts/run_xenium_unknown_02_compile_qc_review.slurm
 
-# Review the generated evidence, then populate config/reviewed_unknown_qc.csv.
+Rscript scripts/xenium_unknown_02a_compile_marker_review.R --dry-run
+sbatch scripts/run_xenium_unknown_02a_compile_marker_review.slurm
+
+# Review the QC table, PDFs, and current marker-evidence table, then populate config/reviewed_unknown_qc.csv.
 Rscript scripts/xenium_unknown_03_apply_qc_review.R --dry-run 1
 sbatch scripts/run_xenium_unknown_03_apply_qc_review.slurm
 

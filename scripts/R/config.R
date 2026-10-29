@@ -99,6 +99,17 @@ load_sample_manifest <- function(config = load_pipeline_config()) {
   read.csv(path, check.names = FALSE, stringsAsFactors = FALSE, na.strings = character())
 }
 
+qc_expression_maxima <- function(qc_settings) {
+  keys <- c("max_transcripts", "max_features")
+  for (key in keys) {
+    x <- qc_settings[[key]]
+    if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x <= 0 || x != floor(x)) {
+      stop("qc.", key, " must be one positive integer; update the active config/config.yml.")
+    }
+  }
+  c(nCount_upper = qc_settings$max_transcripts, nFeature_upper = qc_settings$max_features)
+}
+
 load_slide_manifest <- function(config = load_pipeline_config()) {
   path <- resolve_config_path(config$manifests$slides, config)
   if (!file.exists(path)) stop("Slide manifest not found: ", path)
@@ -417,6 +428,7 @@ validate_pipeline_config <- function(config = load_pipeline_config(), check_file
     )
   }
 
+  tryCatch(qc_expression_maxima(config$qc), error = function(e) add_error(conditionMessage(e)))
   numeric_checks <- c(
     mad_multiplier = config$qc$mad_multiplier,
     min_transcripts = config$qc$min_transcripts,

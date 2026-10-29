@@ -53,6 +53,9 @@ qc:
   mad_multiplier: 3
   min_transcripts: 20
   min_features: 10
+  # Approved fixed expression maxima; upper_quantile remains cell-area-only.
+  max_transcripts: 2000
+  max_features: 1000
   min_cell_area: 15
   upper_quantile: 0.99
   max_control_percent: 5

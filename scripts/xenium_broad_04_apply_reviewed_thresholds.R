@@ -101,6 +101,47 @@ if (any(!scores$sample_id %in% sample_ids) ||
 key <- paste(scores$sample_id, scores$reference, scores$seurat_clusters, sep = "\u001f")
 if (anyDuplicated(key)) stop("Combined broad scores contain duplicate keys.")
 
+# Score tables must be regenerated whenever detailed consensus clusters change.
+# Check this before replacing broad outputs so a stale score/calibration chain
+# cannot silently be carried into Unknown routing.
+consensus_table_dir <- get_production_output_paths(config)$consensus_table_dir
+stale_score_samples <- character()
+for (sample_id in sample_ids) {
+  consensus_path <- file.path(
+    consensus_table_dir, paste0(sample_id, "_comparison_merged.csv")
+  )
+  consensus <- read.csv(
+    consensus_path, stringsAsFactors = FALSE, check.names = FALSE,
+    na.strings = character()
+  )
+  if (!"seurat_clusters" %in% names(consensus)) {
+    stop(consensus_path, " lacks seurat_clusters.")
+  }
+  consensus_clusters <- trimws(as.character(consensus$seurat_clusters))
+  if (anyNA(consensus_clusters) || any(!nzchar(consensus_clusters)) ||
+      anyDuplicated(consensus_clusters)) {
+    stop(consensus_path, " contains invalid or duplicate cluster IDs.")
+  }
+  for (reference in references) {
+    score_clusters <- trimws(as.character(scores$seurat_clusters[
+      scores$sample_id == sample_id & scores$reference == reference
+    ]))
+    if (anyDuplicated(score_clusters) ||
+        !setequal(score_clusters, consensus_clusters)) {
+      stale_score_samples <- c(stale_score_samples, sample_id)
+      break
+    }
+  }
+}
+if (length(stale_score_samples)) {
+  stop(
+    "Broad-score inputs are stale for sample(s): ",
+    paste(stale_score_samples, collapse = ", "), ". Re-run the matching ",
+    "xenium_broad_02_score_clusters tasks, then xenium_broad_03_compile_calibration, ",
+    "before applying approved broad thresholds."
+  )
+}
+
 thresholds <- thresholds[match(references, thresholds$reference), , drop = FALSE]
 rows <- vector("list", length(unique(paste(scores$sample_id, scores$seurat_clusters))))
 population_keys <- unique(paste(scores$sample_id, scores$seurat_clusters, sep = "\u001f"))
