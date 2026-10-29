@@ -461,7 +461,7 @@ build_page <- function(
     ggtitle("UMAP") +
     NoLegend()
 
-  existing_markers <- lapply(markers, function(features) intersect(features, rownames(obj)))
+  existing_markers <- lapply(precorrected_broad_markers(), function(features) intersect(features, rownames(obj)))
   existing_markers <- existing_markers[lengths(existing_markers) > 0L]
   if (!length(existing_markers)) {
     stop("None of the configured broad-cell markers are present in ", sample_name, ".")

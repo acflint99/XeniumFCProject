@@ -42,13 +42,20 @@ export OPENBLAS_NUM_THREADS=1
 # Unknown-cluster marker calculations can exceed R's default pointer-protection
 # stack on larger samples. The R-supported maximum avoids that runtime failure
 # without changing the analysis or its memory request.
-Rscript --max-ppsize=500000 scripts/xenium_annotate_03_apply_consensus.R \
-  --all-samples-res5 --weighted-2of3 --dry-run "${SLURM_ARRAY_TASK_ID}" || exit 2
-
 driver_options=(--all-samples-res5 --weighted-2of3)
-if [[ "${RES5_ALL_W2OF3_OVERWRITE:-false}" == "true" ]]; then
+if [[ "${RES5_ALL_W2OF3_DOTPLOT_ONLY:-false}" == "true" ]]; then
+  driver_options+=(--dotplot-only)
+elif [[ "${RES5_ALL_W2OF3_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi
+
+# The dry-run must inspect the saved annotated RDS in DotPlot-only mode.
+preflight_options=(--all-samples-res5 --weighted-2of3 --dry-run)
+if [[ "${RES5_ALL_W2OF3_DOTPLOT_ONLY:-false}" == "true" ]]; then
+  preflight_options+=(--dotplot-only)
+fi
+Rscript --max-ppsize=500000 scripts/xenium_annotate_03_apply_consensus.R \
+  "${preflight_options[@]}" "${SLURM_ARRAY_TASK_ID}" || exit 2
 
 Rscript --max-ppsize=500000 scripts/xenium_annotate_03_apply_consensus.R \
   "${driver_options[@]}" "${SLURM_ARRAY_TASK_ID}"
