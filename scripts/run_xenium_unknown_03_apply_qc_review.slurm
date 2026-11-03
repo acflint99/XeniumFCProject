@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=Xen_unknown_QC_apply
-#SBATCH --array=1-41%3
+#SBATCH --array=1-41%4
 #SBATCH --output=/home/acflint/R/Projects/XeniumFCProject/logs/Xen_unknown_QC_apply_%A_%a.out
 #SBATCH --error=/home/acflint/R/Projects/XeniumFCProject/logs/Xen_unknown_QC_apply_%A_%a.err
 #SBATCH --time=00:30:00

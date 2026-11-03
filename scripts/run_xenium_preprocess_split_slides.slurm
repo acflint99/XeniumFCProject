@@ -5,7 +5,7 @@
 # Xenium jobs run concurrently to limit memory and shared-filesystem pressure.
 
 #SBATCH --job-name=Xen_split_preprocess
-#SBATCH --array=1-16%3
+#SBATCH --array=1-16%4
 #SBATCH --output=/home/acflint/R/Projects/XeniumFCProject/logs/split_preprocess_%A_%a.out
 #SBATCH --error=/home/acflint/R/Projects/XeniumFCProject/logs/split_preprocess_%A_%a.err
 #SBATCH --time=12:00:00

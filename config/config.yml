@@ -108,7 +108,10 @@ regional_subsets:
   integration_dimensions_default: 30
   post_qc_dimensions_observed: 30
   umap_neighbors_post_qc: 30
-  rl_umap_min_dist_post_qc: 0.05
+  # Match the Stage-3 RL UMAP's Seurat-default minimum distance so post-QC
+  # plots retain the pre-QC visual compactness. This is display-only: the
+  # post-QC Harmony space and clustering graph remain unchanged.
+  rl_umap_min_dist_post_qc: 0.3
   neighbor_k_post_qc: 30
 
 plotting:

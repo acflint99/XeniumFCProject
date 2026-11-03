@@ -40,7 +40,8 @@ if (combine_reports) {
     report_root = output_base,
     branch = "RL",
     dry_run = dry_run,
-    overwrite = overwrite
+    overwrite = overwrite,
+    pages_per_sample = 2L
   )
   quit(save = "no", status = 0L)
 }

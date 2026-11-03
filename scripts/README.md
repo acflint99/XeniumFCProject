@@ -2040,10 +2040,10 @@ per-stage basis and unchanged resource requests.
    [clustree and subsampling stability review](REGIONAL_RESOLUTION_REVIEW.md)
    with `run_xenium_vz_05c_resolution_stability.slurm`. Existing completed
    Stage-5 objects can be reviewed directly; integration need not be rerun.
-   For an efficient full-data comparison of 0.5/0.6/0.7/0.8, use
+   For an efficient full-data comparison of 0.5/0.8/1.0/1.2, use
    [VZ resolution comparison](VZ_RESOLUTION_COMPARISON.md) and
    `run_xenium_vz_05d_compare_resolutions.slurm`. This reuses the saved graph
-   and 0.5/0.8 assignments, calculates only 0.6/0.7, and supports a validated
+   and 0.5/0.8/1.0 assignments, calculates only 1.2, and supports a validated
    partition checkpoint for retries. Production labels remain unchanged.
 6. `xenium_vz_06a_build_replicate_marker_evidence.R` – builds sample-aware
    positive and anti-marker candidates; `xenium_vz_06_annotate_subclusters.R`
@@ -2330,26 +2330,27 @@ newly reviewed comma-separated cluster IDs or the literal value `none`.
 The script validates all manifest-defined whole-tissue inputs (currently 41), protects existing outputs,
 and records per-sample removal counts. Post-QC processing reads that manifest
 and cannot independently choose a different cluster. After inspecting the
-regenerated Stage-4a evidence, the current approved VZ decision is to remove
-pre-QC resolution-0.8 clusters `10`, `23`, `24`, `25`, `27`, and `28`
-(updated 2026-10-18). The original five-cluster decision from 2026-10-16 removed
-10 cells; it is superseded by adding pre-QC cluster 10. The new post-QC review
-contains 1,447,477 cells. These pre-QC cluster IDs must not be confused with
-new post-QC IDs. All other pre-QC clusters are retained by this decision.
+2026-10-31 Stage-4a evidence, the current approved VZ decision is to remove
+pre-QC resolution-0.8 clusters `21` through `33` (26 cells total). These are
+two-cell, cross-sample artifacts with no usable marker output. Cluster `10` is
+retained: it is a 58,538-cell, cohort-wide population with a coherent
+`SOX14`/`DMBX1` marker program. These pre-QC cluster IDs must not be confused
+with new post-QC IDs. All clusters `0` through `20` are retained by this
+decision.
 
 Before submission, run the path-only preflight (expected under 1 minute; it
 does not load RDS objects):
 
 ```bash
 Rscript --max-ppsize=500000 scripts/xenium_vz_04_review_qc.R \
-  --remove-clusters=10,23,24,25,27,28 --dry-run
+  --remove-clusters=21,22,23,24,25,26,27,28,29,30,31,32,33 --dry-run
 ```
 
 Submit the approved decision with:
 
 ```bash
 VZ_QC_MODE=apply \
-  VZ_QC_REMOVE_CLUSTERS='10,23,24,25,27,28' \
+  VZ_QC_REMOVE_CLUSTERS='21,22,23,24,25,26,27,28,29,30,31,32,33' \
   sbatch --export=ALL \
   scripts/run_xenium_vz_04_review_qc.slurm
 ```
@@ -2413,11 +2414,11 @@ Rscript scripts/xenium_vz_05_reintegrate_post_qc.R --dry-run
 
 When Stage 4b records zero removals, VZ stage 5 reuses the Stage-3 PCA,
 Harmony integration, SNN graph, UMAP, and resolution-0.5/0.8/1 assignments.
-It does not calculate resolution 0.3. Any nonzero removal retains the full
-PCA/Harmony/UMAP/neighbors/reclustering path at resolutions 0.3/0.5/0.8/1.
+Any nonzero removal retains the full PCA/Harmony/UMAP/neighbors/reclustering
+path at the same resolutions: 0.5/0.8/1.
 The full path uses 30 PCA/Harmony dimensions, 30 UMAP neighbors, and
-`k.param=30`; resolution 0.8 is the user-selected Stage-6 review partition,
-while other Stage-5 partitions remain available as sensitivity checks. The original-label
+`k.param=30`; resolution 1.0 is the user-selected Stage-6 review partition,
+while the 0.5 and 0.8 Stage-5 partitions remain available as sensitivity checks. The original-label
 UMAP uses `regional_consensus_label_pooled` so independently numbered Unknown
 populations do not compress the plotting panel with a sample-qualified legend.
 The zero-removal path is expected to take approximately 10-45 minutes,
@@ -2464,15 +2465,17 @@ The 600-GB request is provisional, not a validated peak-memory bound.
 This stage writes the stable object
 `outputs/xenium/vz/05_post_qc/rds/Xenium_VZ_postQC.rds` and a provenance
 manifest. Stage 6 generates post-QC review evidence without assigning
-subcluster identities. Resolution 0.8 is the default; select one of the
-Stage-5 partitions with `--resolution=0.3`, `--resolution=0.5`, or
-`--resolution=0.8`. For a protected resolution-0.8 review, inspect paths first
-and then explicitly replace any stale resolution-0.8 evidence:
+subcluster identities. Resolution 1.0 is the approved default after the
+2026-11-02 clustree/marker review; select another Stage-5 partition explicitly
+with `--resolution=0.5`, `--resolution=0.8`, or `--resolution=1.0` when doing
+a sensitivity check. The production review writes its replicate-aware marker
+evidence under `tables/replicate_marker_evidence_Res1/`, keeping historical
+resolution-0.8 evidence intact. Start the new protected resolution-1.0 review:
 
 ```bash
 Rscript scripts/xenium_vz_06_annotate_subclusters.R \
-  --review-only --resolution=0.8 --dry-run
-sbatch --export=ALL,VZ_SUBCLUSTER_MODE=review,VZ_SUBCLUSTER_RESOLUTION=0.8,VZ_SUBCLUSTER_OVERWRITE=true \
+  --review-only --resolution=1.0 --dry-run
+sbatch --export=ALL,VZ_SUBCLUSTER_MODE=review,VZ_SUBCLUSTER_RESOLUTION=1.0 \
   scripts/run_xenium_vz_06_annotate_subclusters.slurm
 ```
 
@@ -2494,15 +2497,10 @@ the review resolution does not change `min.pct`, log-fold-change, sampling, or
 statistical-test settings. The UMAP coordinates are reused from `umap_clean`;
 only the displayed cluster assignments change.
 
-The user-approved resolution-0.8 VZ map, updated 2026-10-19 for cluster 17,
-covers the new
-1,447,477-cell object's clusters 0–24 after pre-QC removal of 10,23,24,25,27,28.
-See [VZ_RL_RESIDUAL_LABEL_MAPPING_20261018.md](VZ_RL_RESIDUAL_LABEL_MAPPING_20261018.md)
-for the exact map and commands through all three regional per-sample mappings.
-Cluster 20 is GABA Interneurons; 22 remains Unresolved; 23 matches cluster 0
-as Patterning PCs; 18 is OPCs; 17 is provisionally Differentiating GCs rather
-than Mature UBCs. The former 2026-10-17 map is historical.
-Resolutions 0.3 and 0.5 remain review-only until separately approved.
+The former resolution-0.8 VZ map remains historical evidence only. Do not
+transfer its cluster IDs or labels to the selected resolution-1.0 partition.
+After inspecting the new resolution-1.0 review outputs, approve a complete new
+cluster-to-label map before Stage-6 application. Until then, 1.0 is review-only.
 
 After syncing the updated driver, palette, and sample-plot helper, preflight
 label application (under one minute, paths/small CSVs only):
@@ -2663,9 +2661,9 @@ The RL branch mirrors the VZ branch:
    [clustree and subsampling stability review](REGIONAL_RESOLUTION_REVIEW.md)
    with `run_xenium_rl_05c_resolution_stability.slurm`.
    To compare intermediate resolutions without rerunning integration, use the
-   [RL 0.5/0.6/0.7/0.8 comparison](RL_RESOLUTION_COMPARISON.md), launched with
-   `run_xenium_rl_05d_compare_resolutions.slurm`. Saved 0.5/0.8 assignments stay
-   fixed; only 0.6/0.7 are computed on the saved SNN, and cluster 6 is displayed
+   [RL 0.3/0.5/0.8/1.0 comparison](RL_RESOLUTION_COMPARISON.md), launched with
+   `run_xenium_rl_05d_compare_resolutions.slurm`. Saved 0.3/0.5/0.8 assignments stay
+   fixed; only 1.0 is computed on the saved SNN, and cluster 6 is displayed
    as identity unresolved in this separate diagnostic.
 6. `xenium_rl_06_annotate_subclusters.R`
 7. `xenium_rl_07_map_to_samples.R` – maps refined RL labels back to all manifest-defined configured samples.
@@ -2872,9 +2870,10 @@ both all-inclusive and `Global_Spatial_NoOther` maps. Its principal faceted
 TIFF places RL SVZ, Immature UBCs, and Mature UBCs in the first row, followed
 by the five granule-lineage clusters in the second row. BG, Maturing PCs, eCN,
 GABA Progenitors, Microglia, and Endothelial are written to a separate
-Other-faceted TIFF. The per-sample `Spatial_Report.pdf` combines both global
-maps, principal lineage facets, and Xenium marker DotPlot on one landscape
-page. Standalone global and highlight TIFFs draw native 0.75-size ggplot2
+Other-faceted TIFF. Each per-sample `Spatial_Report.pdf` uses two landscape
+pages: an enlarged overview-plus-marker page, followed by a separate enlarged
+faceted-subcluster page containing the principal lineage and Other facets.
+Standalone global and highlight TIFFs draw native 0.75-size ggplot2
 points and use `_pt0.75` filenames. Both faceted files omit grey context cells,
 draw only the requested cluster's cells at native size 0.6, and use `_pt0.6`
 filenames. Global-plot grey context cells use size 0.5 and are drawn before the
@@ -2884,15 +2883,16 @@ colors visually distinct; the Immature UBC color is shared with the VZ
 palette. Only the copies embedded in the merged PDF are pre-rasterized, which
 avoids enlarging a lower-resolution point layer in the high-resolution TIFFs.
 
-After all manifest-defined one-page Stage-8 reports for a branch are complete, the existing
-RL or VZ Stage-8 driver can run in `--combine` mode. That mode validates the
-reports and combines them into one manifest-sized PDF (currently 41 pages). Pages are ordered by numeric
-PCW from `metadata/samples_meta.xlsx`, with `config/samples.csv` order breaking
-ties, matching the established merged-report behavior.
-It requires the Poppler `pdfinfo` and `pdfunite` commands, verifies that every
-input has one page, verifies that the final output has one page per manifest sample, and writes a
-page-to-sample CSV manifest containing PCW and original manifest position
-beside the PDF. It never installs dependencies
+After all manifest-defined Stage-8 reports for a branch are complete, the existing
+RL or VZ Stage-8 driver can run in `--combine` mode. Both branches use two pages
+per sample: an overview-plus-marker page and a separate enlarged
+faceted-subcluster page. The combiner validates the branch-specific page count
+and preserves each sample's pages together in PCW order from
+`metadata/samples_meta.xlsx`, with `config/samples.csv` order breaking ties.
+Each current 41-sample RL or VZ combined output therefore contains 82 pages.
+It requires the Poppler `pdfinfo` and `pdfunite` commands,
+writes a page-to-sample CSV manifest containing PCW, original manifest position,
+and the first/last output page for each sample beside the PDF, and never installs dependencies
 inside the job. Inspect RL readiness and submit the same RL launcher in combine
 mode after the RL array succeeds:
 
@@ -2915,6 +2915,21 @@ task attempts the merge. For VZ, use
 approximately 1-5 minutes per branch. The shared Stage-8 launchers retain their
 two-hour, 64-GB request because they also run the per-sample plotting tasks;
 combine mode is expected to use far less time and memory.
+
+### VZ Purkinje-only spatial report
+
+`xenium_vz_09_purkinje_reports.R` produces a separate, protected report for
+the five approved Purkinje subclusters only: Early-born, Immature, Late-born 1,
+Late-born 2, and Maturing Purkinjes. Each sample PDF contains a Purkinje-only
+spatial map (all non-Purkinje cells are grey context), five enlarged faceted
+Purkinje panels, and the shared Purkinje marker DotPlot. The array reads the
+existing Stage-7 mapped VZ objects without modifying them and writes to
+`outputs/xenium/vz/09_purkinje_spatial_reports/`. Its dependent merge produces
+the one-page-per-sample, PCW-ordered
+`Xenium_VZ_Purkinje_AllSamples_Spatial_Report.pdf` and adjacent page manifest.
+The report uses the expanded 23-marker Purkinje panel. Plotting is estimated at
+5–20 minutes per sample and 70–280 minutes for 41 samples at concurrency three;
+merging is expected to take 1–5 minutes, excluding queue wait.
 
 Inspect RL merge readiness with:
 
@@ -3017,11 +3032,11 @@ each expression cluster contributed by each sample. These descriptive outputs
 are intended to distinguish reproducible low-QC clusters from sample- or
 age-specific composition before any removal decision.
 
-In Stage 4b, the user-approved 2026-10-16 resolution-0.8 decision removes only
-clusters `19,20,21,22,23` from the current 41-sample RL object. Each contains
-two cells: 10 of 827,193 cells total (approximately 0.0012%). All clusters
-0-18 are retained. This supersedes the older `6,15,24,26,27` decision; cluster
-numbers must not be carried between different integrated objects without review.
+In Stage 4b, the user-approved 2026-10-30 resolution-0.8 decision removes only
+clusters `20,21` from the current 41-sample RL object. Each contains two cells:
+4 of 906,455 cells total (approximately 0.0004%). Clusters 0-19 are retained.
+This supersedes the 2026-10-16 `19,20,21,22,23` decision; cluster numbers must
+not be carried between different integrated objects without review.
 The launcher stores the current set as its apply-mode default; review remains
 the default mode, so removal still requires `RL_QC_MODE=apply`. An explicit
 `RL_QC_REMOVE_CLUSTERS` value can override the reviewed set if a later review
@@ -3035,14 +3050,14 @@ jobs complete. Inspect the decision and submit it with:
 
 ```bash
 Rscript scripts/xenium_rl_04_review_qc.R \
-  --remove-clusters=19,20,21,22,23 --dry-run
+  --remove-clusters=20,21 --dry-run
 sbatch --export=ALL,RL_QC_MODE=apply,RL_QC_OVERWRITE=true \
   scripts/run_xenium_rl_04_review_qc.slurm
 ```
 
-`RL_QC_OVERWRITE=true` is required when replacing the earlier no-removal
-Stage-4b RDS files and decision manifest. It does not overwrite the Stage-4a
-QC evidence. The approved removal contains 10 cells in the reviewed object;
+`RL_QC_OVERWRITE=true` is required when replacing the earlier Stage-4b RDS
+files and decision manifest. It does not overwrite the Stage-4a QC evidence.
+The approved removal contains 4 cells in the reviewed object;
 Stage 5 therefore takes the full reintegration path, and all
 existing Stage-5 and downstream RL results become stale. As in the VZ Stage-4
 launcher, RL Stage 4 starts R with `--max-ppsize=500000`. RL materialization is
@@ -3077,13 +3092,13 @@ When a nonzero Stage-4 removal makes the Stage-3 and Stage-5 UMAPs look
 substantially different, run the protected diagnostic rather than replacing
 the reviewed QC decision or the Stage-5 object. It performs four controlled
 checks: (1) plots only retained cells on the unchanged Stage-3 UMAP, (2)
-highlights reviewed removal clusters 6 and 15 separately on that same UMAP,
-(3) exports their pooled-label, sample, QC, and existing Stage-4 top-10 marker
+highlights every cluster in the approved removal manifest separately on that
+same UMAP, (3) exports their pooled-label, sample, QC, and existing Stage-4 top-10 marker
 evidence, and (4) uses the exact Stage-5 retained cells and existing
 `harmony_clean` coordinates to compare dimensions 1-30 with `k.param=30`
 versus `k.param=50`. The controlled comparison keeps UMAP neighbors at 30,
-the random seed at the configured value, and resolutions at 0.3, 0.5, and
-0.8, so neighbor `k` is the only graph parameter that changes. It writes no
+the random seed at the configured value, and resolutions at 0.5, 0.8, and
+1.0, so neighbor `k` is the only graph parameter that changes. It writes no
 RDS and does not change the removal manifest, Stage-3 object, Stage-5 object,
 or Stage-6 review outputs.
 
@@ -3118,6 +3133,9 @@ production-cluster-6 highlight plots, cell-level assignments, cluster/sample/
 input-label composition tables, cross-parameter contingencies, top-50 marker
 tables, and focused RL DotPlots. Results are staged before publication and no
 RDS, QC decision, production graph, or Stage-6 review output is changed.
+It is an evidence-generating comparison, not an automated resolution selector:
+choose a production partition only after reviewing cluster stability, sample
+representation, and marker coherence across the four settings.
 
 Inspect and submit with:
 
@@ -3365,35 +3383,37 @@ IDs alone cannot authorize reuse. The small-table preflight stays under one
 minute and loads no RDS. Full apply fingerprints the already loaded assignments
 (estimated under 10 seconds extra at ~827k cells, low confidence); plot-only
 refresh is unaffected. Synthetic approval checks take under 10 seconds.
-The existing user-approved 2026-10-17 resolution-0.8 map remains in the script
-for the historical 827,183-cell object's clusters 0-19:
-`0/2/10/19` Differentiating GCs; `1/18` Mature UBCs; `3/5` Immature UBCs;
-`4/13` Migrating GCs; `6` BG Progenitors; `7/9/14/15` Prolif GCPs;
-`8/17` RL SVZ; `11` Mature GCs; `12` Maturing PCs; `16` Maturing GCPs.
-This is a marker-based annotation approved by the user, with sparse 18/19
-assigned tentatively using the UMAP and focused DotPlot. Assignments for
-5/6/10/12 remain biologically provisional despite approval of the label names.
-BG Progenitors is registered in RL and master orders with the existing BG
-violet color and unchanged BG marker panel; VZ BG labels are unchanged.
-All retained cells, including 18/19, remain in the annotated RDS. The lineage-only
-UMAP excludes BG Progenitors and Maturing PCs for display only. Shared taxonomy and palette checks
-prevent any reviewed label from becoming `NA` during factor conversion. The
-combined count plots report `eCN` as its own lineage and place `Microglia` with
-the other non-neural/off-lineage populations rather than counting either as
-UBC. Production RL-branch plots use only the 10 identities present in that
-approved map; the RL-branch's obsolete `RL VZ`, `Intermediate Progenitors`,
-and `Ependymal Cells` levels are not displayed. This does not remove the
-separately reviewed `RL VZ` identity from the VZ resolution-0.8 taxonomy. The
-production output retains the merged DotPlot and adds separate compact RL
-lineage and Other DotPlots. The lineage panel uses three RL and three UBC
-markers plus the six user-selected granule genes (see Shared DotPlot
-presentation). The Other panel displays only the marker groups for observed
-identities: currently BG Progenitors (SLC1A3/SOX2/BCAN) and Maturing PCs
-(CALB1/FOXP4/DAB1). Inactive eCN, GABA Progenitors, Microglia, and Endothelial
-facets are omitted. Nonspecific PAX6 and assay-absent GRIA4 remain omitted
+The current user-approved 2026-11-02 resolution-0.8 map covers all 25
+post-QC clusters: `0` Differentiating GCs; `1` Mature UBCs; `2/3/6/10`
+Immature UBCs; `4/19` eCN; `5/13` Migrating GCs; `7/8/15/16/18` Prolif
+GCPs; `9` BG; `11/14` Mature GCs; `12` Maturing PCs; `17` RL SVZ; `20` RL
+VZ; and `21/22/23/24` Unresolved. `Maturing PCs`, `BG`, and `RL VZ` use the
+same names and colors as the current VZ lineage taxonomy. All cells are
+retained in the annotated RDS. The lineage-only UMAP excludes BG, Maturing
+PCs, GABA progenitors, Microglia, and Vascular labels for display only; eCN
+remains in the RL lineage display. Shared taxonomy and palette checks prevent
+any reviewed label from becoming `NA` during factor conversion. The production
+output includes both an annotation-colored UMAP and a raw-cluster UMAP, which
+uses the same stored coordinates but preserves the resolution-0.8 cluster IDs.
+It retains the merged DotPlot and adds separate compact RL lineage and Other
+DotPlots. The merged and lineage panels use exactly four broad headers: RL,
+UBC, Granule, and eCN. The UBC panel uses EOMES/CACNA2D1 for the immature
+state and FAT2/LGR4 as mature-UBC cluster discriminators; CBLN1, ZFHX4,
+TRPC3, and CALB2 are omitted because they do not separate the observed UBC
+groups. The Granule header uses a six-gene, state-focused panel
+(ATOH1/MYCN, SFRP1/NTF3, CNTN2, and GABRA6) rather than repeating broad
+neuronal or immature-neuron markers. NEUROD1, DCX, GAP43, and GRM4 are
+deliberately omitted because they span multiple observed granule states. The
+eCN panel uses MEIS2/SLC17A6; NEFL and TBR1 are deliberately omitted from
+this display panel. The Other panel displays observed BG
+(SLC1A3/SOX2/BCAN), Maturing PCs (CALB1/FOXP4/DAB1), and Unresolved
+(GRIA2/NNAT) groups. The merged DotPlot additionally includes these three
+sets under one broad Other header; the lineage-only DotPlot retains its four
+RL/UBC/Granule/eCN headers. Nonspecific PAX6 and assay-absent GRIA4 remain omitted
 from these production panels.
-Both RL UMAPs use centered white boxes for every cluster label, without leader
-lines or changes to UMAP coordinates or identities.
+Both RL UMAPs use collision-aware, white label boxes matching the VZ UMAP
+formatting. Labels move only for readability; this does not change UMAP
+coordinates or identities.
 
 Applying this map requires no Stage-5 reintegration or Stage-6 marker-review
 rerun. It changes the annotated RL RDS, label manifest, and label-dependent
@@ -3417,7 +3437,7 @@ Inspect and submit the reviewed resolution-0.8 application with:
 ```bash
 Rscript scripts/xenium_rl_06_annotate_subclusters.R \
   --apply-reviewed-labels --resolution=0.8 --dry-run
-sbatch --export=ALL,RL_SUBCLUSTER_MODE=apply,RL_SUBCLUSTER_RESOLUTION=0.8 \
+sbatch --export=ALL,RL_SUBCLUSTER_MODE=apply,RL_SUBCLUSTER_RESOLUTION=0.8,RL_SUBCLUSTER_OVERWRITE=true \
   scripts/run_xenium_rl_06_annotate_subclusters.slurm
 ```
 
@@ -3463,13 +3483,15 @@ route to existing Stage-4 `*_RL_QC.rds` files. It writes independent
 
 Use `run_xenium_rl_07_map_to_samples.slurm` for mapping and
 `run_xenium_rl_08_plot_samples.slurm` for the 41-task plotting array at concurrency
-three, matching the current manifest. The sample plotting helper includes
-BG Progenitors in Other facets and uses the six selected granule markers and
-broad-colored DotPlot headers. Merged and per-sample production DotPlots share
-`rl_production_marker_panel()`: only marker groups for observed identities are
-shown. Samples with the same identities as the merged object therefore use the
-same ordered markers; absent identity groups are omitted rather than retaining
-the old generic Other markers. Raw review markers/signatures are unchanged.
+three, matching the current manifest. The sample plotting helper displays the
+approved observed Other identities (without a BG Progenitors panel) and uses
+the shared state-focused RL, UBC, Granule, and eCN DotPlot panels. Merged and
+per-sample production DotPlots
+share `rl_production_marker_panel()`: only marker groups for observed
+identities are shown. Samples with the same identities as the merged object
+therefore use the same ordered markers; absent identity groups are omitted
+rather than retaining the old generic Other markers. Raw review
+markers/signatures are unchanged.
 Inspect one
 plotting task first with:
 
@@ -3492,7 +3514,7 @@ rendering, and DotPlots; no matching sacct measurement yet). Each task requests
 1 minute each. Combining the 41 one-page reports is estimated at 1-5 minutes,
 with the same 2-hour requested limit; its preflight checks PDF files/page counts
 and the PCW page map without loading RDS objects and should take under 1 minute.
-Expected combined coverage is 41 pages in current manifest/PCW order. Existing
+Expected combined coverage is 82 pages in current manifest/PCW order. Existing
 sample and combined outputs remain protected by the launcher's RL_PLOTS_OVERWRITE
 switch. No analysis RDS files or mapped labels are modified by Stage 8.
 
@@ -3523,11 +3545,23 @@ PDF before adopting any alternative; production plots remain current because
 this optional comparison does not replace their coordinates. After completion,
 collect Elapsed, State, MaxRSS, ReqMem, AllocCPUS and ExitCode with sacct.
 
-User-selected RL UMAP (2026-10-20): 30 neighbors, minimum distance 0.05, spread 1.
-The RL-only `regional_subsets.rl_umap_min_dist_post_qc` setting controls future
-Stage-5 full recomputations; it does not alter clustering or the zero-removal
-reuse path. Existing production RDS reductions are retained. To display every
-cell from the already computed `nn30_md0.05` comparison, use:
+RL post-QC UMAP: 30 neighbors, minimum distance 0.3, spread 1, matching the
+Stage-3 pre-QC UMAP defaults. The RL-only
+`regional_subsets.rl_umap_min_dist_post_qc` setting controls future Stage-5
+full recomputations; it does not alter clustering or the zero-removal reuse
+path. To redraw only the Stage-5 post-QC UMAP TIFFs with these settings, without
+rewriting the post-QC RDS, Harmony reduction, graph, clusters, labels, mappings,
+or any Stage-6/7/8 output, use:
+
+```bash
+Rscript --max-ppsize=500000 scripts/xenium_rl_05_reintegrate_post_qc.R \
+  --plots-only --dry-run
+sbatch --export=ALL,RL_POST_QC_MODE=refresh-plots,RL_POST_QC_OVERWRITE=true \
+  scripts/run_xenium_rl_05_reintegrate_post_qc.slurm
+```
+
+To display every cell from the previously
+computed `nn30_md0.05` comparison, use:
 
 ```bash
 Rscript --max-ppsize=500000 scripts/xenium_rl_06c_compare_umap.R --render-selected --dry-run
@@ -3600,7 +3634,7 @@ sbatch scripts/run_xenium_residual_02_merge_samples.slurm
 Rscript scripts/xenium_residual_03_integrate.R --dry-run
 sbatch scripts/run_xenium_residual_03_integrate.slurm
 
-# Independent QC evidence; can run after Stage 3 without rerunning markers.
+# Independent pre-QC evidence: QC metrics plus replicate-aware marker tables.
 Rscript --max-ppsize=500000 scripts/xenium_residual_04a_review_qc.R --dry-run
 sbatch scripts/run_xenium_residual_04a_review_qc.slurm
 
@@ -3609,7 +3643,8 @@ Rscript --max-ppsize=500000 scripts/xenium_residual_04_review_subclusters.R --dr
 sbatch scripts/run_xenium_residual_04_review_subclusters.slurm
 ```
 
-Stage 4a adds descriptive QC before label approval. It reads the integrated
+Stage 4a adds descriptive QC and pre-QC replicate-aware marker evidence before
+label approval. It reads the integrated
 resolution-0.8 object and the merge manifest, checks coverage against the current
 sample manifest, and joins raw Xenium morphology by exact sample-qualified cell
 IDs. Only samples declared nonempty in the merge manifest need raw cell tables;
@@ -3629,6 +3664,12 @@ Like the RL/VZ QC review, the PDF also includes transcript/gene median-ratio
 heatmaps relative to all residual cells in each sample, plus a sample-composition
 heatmap. The detailed table records these sample-relative ratios separately from
 comparisons against other clusters, so their denominators are explicit.
+Positive and anti-marker candidate tables, sample coverage, provenance, and a
+blank label-review template are written to
+`outputs/xenium/residual/04_subcluster_review/tables/`. They are bound to the
+Stage-3 `Xenium_snn_res.0.8` object. If a QC exclusion is approved, use the
+fresh Stage-5 post-QC marker evidence for final labels rather than reusing this
+pre-QC bundle.
 The cluster-5 question can be assessed from these same outputs without hard-coding
 that cluster as low quality. Its identity may change after reclustering.
 

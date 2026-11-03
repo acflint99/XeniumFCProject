@@ -229,22 +229,37 @@ save_cairo_tiff <- function(plot, filename, width, height, background = "black")
 build_spatial_report_page <- function(
     global_plot,
     global_no_other_plot,
-    faceted_plot,
+    faceted_plot = NULL,
     marker_plot,
     sample_id) {
-  report_design <- "
+  if (is.null(faceted_plot)) {
+    report_design <- "
+AABB
+CCCC
+"
+    report <- patchwork::wrap_plots(
+      A = global_plot,
+      B = global_no_other_plot,
+      C = marker_plot,
+      design = report_design,
+      heights = c(1, 1.25)
+    )
+  } else {
+    report_design <- "
 AABB
 CCCC
 DDDD
 "
-  patchwork::wrap_plots(
-    A = global_plot,
-    B = global_no_other_plot,
-    C = faceted_plot,
-    D = marker_plot,
-    design = report_design,
-    heights = c(1, 1.25, 0.75)
-  ) +
+    report <- patchwork::wrap_plots(
+      A = global_plot,
+      B = global_no_other_plot,
+      C = faceted_plot,
+      D = marker_plot,
+      design = report_design,
+      heights = c(1, 1.25, 0.75)
+    )
+  }
+  report +
     patchwork::plot_annotation(
       title = paste(sample_id, "spatial and marker report"),
       theme = ggplot2::theme(
@@ -254,17 +269,60 @@ DDDD
     )
 }
 
-save_spatial_report_pdf <- function(plot, filename) {
-  ggplot2::ggsave(
-    filename = filename,
-    plot = plot,
-    device = grDevices::cairo_pdf,
-    width = 24,
-    height = 18,
-    units = "in",
-    bg = "white",
-    limitsize = FALSE
+build_spatial_facet_report_page <- function(
+    faceted_plot,
+    other_plot,
+    sample_id,
+    branch_label = "VZ") {
+  patchwork::wrap_plots(
+    A = faceted_plot,
+    B = other_plot,
+    design = "
+AAAA
+BBBB
+",
+    heights = c(4, 1)
+  ) +
+    patchwork::plot_annotation(
+      title = paste(sample_id, "faceted", branch_label, "subclusters"),
+      theme = ggplot2::theme(
+        plot.background = ggplot2::element_rect(fill = "white", color = NA),
+        plot.title = ggplot2::element_text(color = "black", hjust = 0.5)
+      )
+    )
+}
+
+build_purkinje_spatial_report_page <- function(global_plot, faceted_plot, marker_plot, sample_id) {
+  patchwork::wrap_plots(
+    A = global_plot,
+    B = faceted_plot,
+    C = marker_plot,
+    design = "
+AAAA
+BBBB
+CCCC
+",
+    heights = c(1, 1.6, 1.15)
+  ) +
+    patchwork::plot_annotation(
+      title = paste(sample_id, "Purkinje spatial and marker report"),
+      theme = ggplot2::theme(
+        plot.background = ggplot2::element_rect(fill = "white", color = NA),
+        plot.title = ggplot2::element_text(color = "black", hjust = 0.5)
+      )
+    )
+}
+
+save_spatial_report_pdf <- function(plots, filename, width = 24, height = 18) {
+  if (!is.list(plots)) plots <- list(plots)
+  if (!length(plots)) stop("Spatial report requires one or more page plots.")
+  grDevices::cairo_pdf(
+    filename = filename, width = width, height = height,
+    onefile = TRUE, bg = "white"
   )
+  on.exit(grDevices::dev.off(), add = TRUE)
+  for (plot in plots) print(plot)
+  invisible(filename)
 }
 
 pdf_page_count <- function(path, pdfinfo_command = Sys.which("pdfinfo")) {
@@ -364,9 +422,15 @@ combine_stage8_sample_reports <- function(
     report_root,
     branch,
     dry_run = FALSE,
-    overwrite = FALSE) {
+    overwrite = FALSE,
+    pages_per_sample = 1L,
+    report_label = branch) {
   branch <- if (toupper(branch) == "RESIDUAL") "Residual" else toupper(branch)
   if (!branch %in% c("RL", "VZ", "Residual")) stop("Combined-report branch must be RL, VZ, or Residual.")
+  if (length(report_label) != 1L || is.na(report_label) ||
+      !grepl("^[A-Za-z0-9_]+$", report_label)) {
+    stop("report_label must contain only letters, numbers, and underscores.")
+  }
   required_page_columns <- c("page", "sample_id", "PCW", "PCW_numeric", "manifest_order")
   missing_page_columns <- setdiff(required_page_columns, names(page_map))
   if (length(missing_page_columns)) {
@@ -386,19 +450,24 @@ combine_stage8_sample_reports <- function(
   }
   sample_ids <- as.character(page_map$sample_id)
   if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
+  if (length(pages_per_sample) != 1L || is.na(pages_per_sample) ||
+      pages_per_sample < 1L || pages_per_sample != as.integer(pages_per_sample)) {
+    stop("pages_per_sample must be one positive integer.")
+  }
+  pages_per_sample <- as.integer(pages_per_sample)
 
   input_paths <- file.path(
     report_root,
     sample_ids,
-    paste0(sample_ids, "_", branch, "_Spatial_Report.pdf")
+    paste0(sample_ids, "_", report_label, "_Spatial_Report.pdf")
   )
   output_pdf <- file.path(
     report_root,
-    paste0("Xenium_", branch, "_AllSamples_Spatial_Report.pdf")
+    paste0("Xenium_", report_label, "_AllSamples_Spatial_Report.pdf")
   )
   output_manifest <- file.path(
     report_root,
-    paste0("Xenium_", branch, "_AllSamples_Spatial_Report_manifest.csv")
+    paste0("Xenium_", report_label, "_AllSamples_Spatial_Report_manifest.csv")
   )
 
   pdf_tools <- Sys.which(c("pdfinfo", "pdfunite"))
@@ -435,12 +504,12 @@ combine_stage8_sample_reports <- function(
     integer(1),
     pdfinfo_command = pdf_tools[["pdfinfo"]]
   )
-  non_single_page <- input_paths[input_pages != 1L]
-  if (length(non_single_page)) {
+  wrong_page_count <- input_paths[input_pages != pages_per_sample]
+  if (length(wrong_page_count)) {
     stop(
-      branch, " Stage-8 inputs must each contain exactly one page:\n- ",
+      branch, " Stage-8 inputs must each contain exactly ", pages_per_sample, " page(s):\n- ",
       paste(
-        paste0(non_single_page, " (", input_pages[input_pages != 1L], " pages)"),
+        paste0(wrong_page_count, " (", input_pages[input_pages != pages_per_sample], " pages)"),
         collapse = "\n- "
       )
     )
@@ -448,6 +517,9 @@ combine_stage8_sample_reports <- function(
 
   manifest <- data.frame(
     page_map[, required_page_columns, drop = FALSE],
+    first_output_page = seq.int(1L, by = pages_per_sample, length.out = length(sample_ids)),
+    last_output_page = seq_len(length(sample_ids)) * pages_per_sample,
+    pages_per_sample = pages_per_sample,
     input_pdf = normalizePath(input_paths, mustWork = TRUE),
     input_bytes = input_info$size,
     input_modified = format(input_info$mtime, "%Y-%m-%d %H:%M:%S %Z"),
@@ -457,7 +529,7 @@ combine_stage8_sample_reports <- function(
   if (dry_run) {
     cat(
       "DRY-RUN PASS | ", branch, " combined Stage-8 report | inputs=",
-      length(sample_ids), "/", length(sample_ids), " | pages=", length(sample_ids),
+      length(sample_ids), "/", length(sample_ids), " | pages=", length(sample_ids) * pages_per_sample,
       " | order=numeric PCW, then config/samples.csv | output=", output_pdf, "\n",
       sep = ""
     )
@@ -507,10 +579,11 @@ combine_stage8_sample_reports <- function(
   }
 
   combined_pages <- pdf_page_count(temporary_pdf, pdf_tools[["pdfinfo"]])
-  if (combined_pages != length(sample_ids)) {
+  expected_combined_pages <- length(sample_ids) * pages_per_sample
+  if (combined_pages != expected_combined_pages) {
     stop(
       "Combined ", branch, " report has ", combined_pages,
-      " pages; expected ", length(sample_ids), "."
+      " pages; expected ", expected_combined_pages, "."
     )
   }
   manifest$output_pdf <- normalizePath(output_pdf, mustWork = FALSE)
@@ -525,8 +598,8 @@ combine_stage8_sample_reports <- function(
   }
 
   final_pages <- pdf_page_count(output_pdf, pdf_tools[["pdfinfo"]])
-  if (final_pages != length(sample_ids)) stop("Final combined PDF failed its manifest-defined page-count validation.")
-  message("Created ", length(sample_ids), "-page ", branch, " combined Stage-8 report: ", output_pdf)
+  if (final_pages != expected_combined_pages) stop("Final combined PDF failed its manifest-defined page-count validation.")
+  message("Created ", final_pages, "-page ", branch, " combined Stage-8 report: ", output_pdf)
   message("Created page manifest: ", output_manifest)
   invisible(list(output_pdf = output_pdf, output_manifest = output_manifest))
 }

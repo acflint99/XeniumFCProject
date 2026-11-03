@@ -5,7 +5,7 @@
 # three heavy Xenium jobs run concurrently to limit memory and filesystem load.
 
 #SBATCH --job-name=Xen_single_preprocess
-#SBATCH --array=1-25%3
+#SBATCH --array=1-25%4
 #SBATCH --output=/home/acflint/R/Projects/XeniumFCProject/logs/single_preprocess_%A_%a.out
 #SBATCH --error=/home/acflint/R/Projects/XeniumFCProject/logs/single_preprocess_%A_%a.err
 #SBATCH --time=12:00:00

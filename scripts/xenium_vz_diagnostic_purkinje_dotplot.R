@@ -17,7 +17,10 @@ samples <- load_sample_manifest(config)
 markers <- c("VSTM2L", "COL5A1", "ITPR1", "CNTNAP4", "NDRG1", "KCNC3",
              "NEFL", "NXPH4", "PCDH10", "BCL11A", "NPTX2", "RFTN1",
              "EBF2", "EBF1", "RORB")
-groups <- c("Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs")
+groups <- c(
+  "Early-born Purkinjes", "Immature Purkinjes", "Late-born Purkinjes 1",
+  "Late-born Purkinjes 2", "Maturing Purkinjes"
+)
 input <- here(config$project$outputs_dir, "xenium", "vz", "06_subclusters",
               "rds", "Xenium_VZ_subclusters.rds")
 root <- here(config$project$outputs_dir, "xenium", "vz", "diagnostics", "purkinje_reference_markers")
@@ -50,7 +53,7 @@ if (any(file.exists(paths)) && !"--overwrite" %in% args) {
 message(Sys.time(), ": loading annotated VZ object: ", input)
 object <- readRDS(input)
 metadata <- object[[]]
-required <- c("VZ_subcluster", "orig.ident", "Xenium_snn_res.0.8")
+required <- c("VZ_subcluster", "orig.ident", "Xenium_snn_res.1")
 if (!nrow(metadata) || !all(required %in% names(metadata)) ||
     anyDuplicated(colnames(object)) || !identical(rownames(metadata), colnames(object))) {
   stop("Invalid VZ object: expected unique, aligned cells and metadata: ", paste(required, collapse = ", "))
@@ -72,8 +75,8 @@ if (any(!availability$present)) {
           paste(markers[!availability$present], collapse = ", "))
 }
 pc_metadata <- metadata[metadata$VZ_subcluster %in% groups, required, drop = FALSE]
-if (anyNA(pc_metadata$Xenium_snn_res.0.8) ||
-    any(!nzchar(as.character(pc_metadata$Xenium_snn_res.0.8)))) stop("Missing PC source-cluster assignments.")
+if (anyNA(pc_metadata$Xenium_snn_res.1) ||
+    any(!nzchar(as.character(pc_metadata$Xenium_snn_res.1)))) stop("Missing PC source-cluster assignments.")
 Seurat::DefaultAssay(object) <- "Xenium"
 # Restrict the in-memory copy before joining normalized layers. Never save it.
 object <- subset(object, cells = rownames(pc_metadata), features = features)

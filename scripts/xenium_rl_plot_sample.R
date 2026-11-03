@@ -88,7 +88,7 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
     c("RL SVZ", "Immature UBCs", "Mature UBCs"),
     c("Prolif GCPs", "Maturing GCPs", "Differentiating GCs", "Migrating GCs", "Mature GCs")
   )
-  other_rows <- list(c("BG", "BG Progenitors", "Maturing PCs", "eCN", "GABA Progenitors", "Microglia", "Vascular"))
+  other_rows <- list(c("BG", "Maturing PCs", "eCN", "GABA Progenitors", "Microglia", "Vascular"))
   p_facet <- build_faceted_spatial_rows(spatial_data, rl_palette, lineage_rows)
   p_other <- build_faceted_spatial_rows(spatial_data, rl_palette, other_rows)
 
@@ -112,6 +112,12 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
     spatial_data,
     rl_palette,
     lineage_rows,
+    rasterize = TRUE
+  )
+  p_other_report <- build_faceted_spatial_rows(
+    spatial_data,
+    rl_palette,
+    other_rows,
     rasterize = TRUE
   )
 
@@ -156,12 +162,18 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
   # patchwork report while remaining printable by the existing save helper.
   p_dot <- patchwork::wrap_elements(full = workflow_dotplot_grob(p_dot))
 
-  p_report <- build_spatial_report_page(
-    p_global_report,
-    p_global_no_other_report,
-    p_facet_report,
-    p_dot,
-    sample_id
+  p_overview_report <- build_spatial_report_page(
+    global_plot = p_global_report,
+    global_no_other_plot = p_global_no_other_report,
+    faceted_plot = NULL,
+    marker_plot = p_dot,
+    sample_id = sample_id
+  )
+  p_facet_page <- build_spatial_facet_report_page(
+    faceted_plot = p_facet_report,
+    other_plot = p_other_report,
+    sample_id = sample_id,
+    branch_label = "RL"
   )
 
   # Build every plot before writing files so a DotPlot error cannot leave a partial report.
@@ -224,14 +236,15 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
     bg = "white"
   )
   save_spatial_report_pdf(
-    p_report,
+    list(p_overview_report, p_facet_page),
     file.path(sample_plot_dir, paste0(output_stem, "_Spatial_Report.pdf"))
   )
 
   message("Finished sample: ", sample_id)
   rm(
-    obj, p_global, p_global_no_other, p_facet, p_other, p_dot, p_report,
-    p_global_report, p_global_no_other_report, p_facet_report, spatial_data, stats
+    obj, p_global, p_global_no_other, p_facet, p_other, p_dot,
+    p_overview_report, p_facet_page, p_global_report, p_global_no_other_report,
+    p_facet_report, p_other_report, spatial_data, stats
   )
   gc()
 }

@@ -6,7 +6,7 @@
 # 0.05. Submit once for each REFERENCE: Aldinger, Sepp, and Science.
 
 #SBATCH --job-name=Xen_res5_all_ABT
-#SBATCH --array=1-41%3
+#SBATCH --array=1-41%4
 #SBATCH --output=/home/acflint/R/Projects/XeniumFCProject/logs/%x_%A_%a.out
 #SBATCH --error=/home/acflint/R/Projects/XeniumFCProject/logs/%x_%A_%a.err
 #SBATCH --time=04:00:00

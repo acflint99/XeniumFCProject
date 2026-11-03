@@ -3,7 +3,7 @@
 #SBATCH --mail-user=acflint@uab.edu
 # Resource/array overrides are supplied by submit_xenium_original_plots.sh.
 #SBATCH --job-name=Xen_OriginalPlots
-#SBATCH --array=1-41%3
+#SBATCH --array=1-41%4
 #SBATCH --output=/home/acflint/R/Projects/XeniumFCProject/logs/Xen_OriginalPlots_%A_%a.out
 #SBATCH --error=/home/acflint/R/Projects/XeniumFCProject/logs/Xen_OriginalPlots_%A_%a.err
 #SBATCH --time=02:00:00

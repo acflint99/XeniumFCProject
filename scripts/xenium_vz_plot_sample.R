@@ -67,12 +67,12 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
   )
   highlight_definitions <- list(
     Purkinje_Lineage = c(
-      "VZPs", "Maturing PCs", "Early-born PCs",
-      "Late-born PCs", "Patterning PCs"
+      "VZPs", "Cycling VZPs", "Early-born Purkinjes", "Immature Purkinjes",
+      "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes"
     ),
     Glia_Lineage = c(
-      "VZPs", "RG Progenitors", "Cycling Glia",
-      "BG", "Astrocytes/Ependyma", "Pre-OPCs", "OPCs"
+      "VZPs", "Cycling VZPs", "Radial Glia", "Cycling Radial Glia",
+      "Bergmann Glia", "Astroglia", "Ependymal Cells", "Pre-OPCs", "OPCs"
     ),
     GABA_Lineage = c(
       "VZPs", "GABA Progenitors", "GABA Interneurons", "Golgi Cells", "MLIs", "iCN"
@@ -90,14 +90,17 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
 
   lineage_rows <- list(
     c(
-      "VZPs", "Maturing PCs", "Early-born PCs",
-      "Late-born PCs", "Patterning PCs"
+      "VZPs", "Cycling VZPs", "Early-born Purkinjes", "Immature Purkinjes",
+      "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes"
     ),
     c("GABA Progenitors", "GABA Interneurons", "Golgi Cells", "MLIs", "iCN"),
-    c("RG Progenitors", "Cycling Glia", "BG", "Astrocytes/Ependyma", "Pre-OPCs", "OPCs")
+    c(
+      "Radial Glia", "Cycling Radial Glia", "Bergmann Glia", "Astroglia",
+      "Ependymal Cells", "Pre-OPCs", "OPCs", "Cycling Progenitors"
+    )
   )
   other_rows <- list(
-    c("RL VZ", "Differentiating GCs", "eCN"),
+    c("RL VZ", "Mature UBCs"),
     "Unresolved"
   )
   p_facet <- build_faceted_spatial_rows(spatial_data, vz_palette, lineage_rows)
@@ -123,6 +126,12 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
     spatial_data,
     vz_palette,
     lineage_rows,
+    rasterize = TRUE
+  )
+  p_other_report <- build_faceted_spatial_rows(
+    spatial_data,
+    vz_palette,
+    other_rows,
     rasterize = TRUE
   )
 
@@ -171,11 +180,16 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
     p_dot, strip_colors = vz_dotplot_strip_colors
   ))
 
-  p_report <- build_spatial_report_page(
-    p_global_report,
-    p_global_no_other_report,
+  p_overview_report <- build_spatial_report_page(
+    global_plot = p_global_report,
+    global_no_other_plot = p_global_no_other_report,
+    faceted_plot = NULL,
+    marker_plot = p_dot_display,
+    sample_id = sample_id
+  )
+  p_facet_page <- build_spatial_facet_report_page(
     p_facet_report,
-    p_dot_display,
+    p_other_report,
     sample_id
   )
 
@@ -238,14 +252,15 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
     bg = "white"
   )
   save_spatial_report_pdf(
-    p_report,
+    list(p_overview_report, p_facet_page),
     file.path(sample_plot_dir, paste0(output_stem, "_Spatial_Report.pdf"))
   )
 
   message("Finished sample: ", sample_id)
   rm(
-    obj, p_global, p_global_no_other, p_facet, p_other, p_dot, p_dot_display, p_report,
-    p_global_report, p_global_no_other_report, p_facet_report, spatial_data, stats
+    obj, p_global, p_global_no_other, p_facet, p_other, p_dot, p_dot_display,
+    p_overview_report, p_facet_page, p_global_report, p_global_no_other_report,
+    p_facet_report, p_other_report, spatial_data, stats
   )
   gc()
 }
