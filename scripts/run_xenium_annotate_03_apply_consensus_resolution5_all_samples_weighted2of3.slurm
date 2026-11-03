@@ -1,11 +1,11 @@
 #!/bin/bash
-#SBATCH --mail-type=FAIL,INVALID_DEPEND
+#SBATCH --mail-type=END,FAIL,INVALID_DEPEND
 #SBATCH --mail-user=acflint@uab.edu
 # Apply weighted 2-of-3 consensus labels and generate final plots for all
 # resolution-5 samples.
 
 #SBATCH --job-name=Xen_res5_all_w2of3
-#SBATCH --array=1-41%6
+#SBATCH --array=1-41%4
 #SBATCH --output=/home/acflint/R/Projects/XeniumFCProject/logs/Xen_res5_all_w2of3_%A_%a.out
 #SBATCH --error=/home/acflint/R/Projects/XeniumFCProject/logs/Xen_res5_all_w2of3_%A_%a.err
 #SBATCH --time=02:00:00

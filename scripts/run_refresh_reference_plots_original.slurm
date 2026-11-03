@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --mail-type=FAIL,INVALID_DEPEND
+#SBATCH --mail-type=END,FAIL,INVALID_DEPEND
 #SBATCH --mail-user=acflint@uab.edu
 #SBATCH --job-name=Ref_OriginalPlots
 #SBATCH --array=1-3%1

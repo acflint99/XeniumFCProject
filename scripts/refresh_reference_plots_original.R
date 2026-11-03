@@ -51,7 +51,7 @@ reference_specs <- function(reference) {
   aliases <- if(reference=="aldinger") file.path(plots,c("AldingerUMAP_newClusters_5k_newUMAP50v2.tif",
        "AldingerDotPlot_newclusters_5k_newUMAP50v2_markers.tif")) else character()
   aliases <- aliases[file.exists(aliases)]
-  list(reference=reference, panel=panel, entries=entries, dot=file.path(plots,names[4:5]),
+  list(reference=reference, prefix=prefix, panel=panel, entries=entries, dot=file.path(plots,names[4:5]),
        aliases=aliases, manifest=file.path(plots,"Reference_Plot_Refresh_manifest.csv"))
 }
 specs <- lapply(selected,reference_specs)
@@ -94,9 +94,10 @@ for (spec in specs) {
     Seurat::Idents(object) <- "clusters_refined"
     # Match the reference source scripts: no pt.size/raster/raster.dpi override.
     umap <- Seurat::DimPlot(object,reduction=entry$reduction,group.by="clusters_refined") +
-      ggplot2::scale_color_manual(values=cluster_colors)
+      ggplot2::scale_color_manual(values=cluster_colors) +
+      ggplot2::ggtitle(paste0(spec$prefix, ": UMAP of Refined Clusters"))
     panel_view <- identical(entry$input,spec$panel)
-    primary_umap <- if(panel_view && spec$reference=="aldinger") umap+ggplot2::ggtitle("UMAP of Refined Clusters") else umap
+    primary_umap <- umap
     save_tiff(primary_umap,entry$output,7,6)
     produced <- entry$output
     if(panel_view) {
@@ -110,13 +111,13 @@ for (spec in specs) {
       dotplot_levels <- reference_dotplot_identities(values)
       if (!length(dotplot_levels)) stop("No retained biological reference labels for DotPlot: ", entry$input)
       Seurat::Idents(object) <- factor(values, levels = rev(levels))
-      panels <- refresh_marker_panels("broad",levels)
+      panels <- reference_broad_markers()
       features <- lapply(panels,intersect,y=rownames(object[[assay]]))
       features <- features[lengths(features)>0L]
       if(!length(features)) stop("No configured broad markers in the reference assay.")
       dot <- workflow_dotplot(object, features=features, assay=assay,
                               idents=rev(dotplot_levels), cluster.idents=FALSE) +
-        ggplot2::ggtitle("High-Specificity Marker Expression by Cluster")
+        ggplot2::ggtitle(paste0(spec$prefix, ": High-Specificity Marker Expression by Cluster"))
       dot <- standardize_broad_dotplot(dot, dotplot_levels)
       size <- workflow_dotplot_dimensions(dot)
       display <- patchwork::wrap_elements(full=workflow_dotplot_grob(dot))

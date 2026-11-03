@@ -45,7 +45,8 @@ Idents(SeppSubset) <- "clusters_refined"
 
 #check UMAP
 p <- DimPlot(SeppSubset, reduction = "umap", group.by = "clusters_refined") +
-  scale_color_manual(values = cluster_colors)
+  scale_color_manual(values = cluster_colors) +
+  ggtitle("Sepp: UMAP of Refined Clusters")
 
 CairoTIFF(filename = file.path(plot_path, "SeppUMAP_FC_newClusters_5k.tiff"), width = 7, height = 6, units = "in", res = 600)
 print(p)
@@ -87,7 +88,8 @@ SeppSubset_newUMAP <- RunUMAP(SeppSubset_newUMAP, dims = 1:50)
 
 # 8️⃣ Plot UMAP
 p2 <- DimPlot(SeppSubset_newUMAP, reduction = "umap", group.by = "clusters_refined") +
-  scale_color_manual(values = cluster_colors)
+  scale_color_manual(values = cluster_colors) +
+  ggtitle("Sepp: UMAP of Refined Clusters")
 
 CairoTIFF(filename = file.path(plot_path, "SeppUMAP_FC_newClusters_newUMAP50v2_5k.tiff"), width = 7, height = 6, units = "in", res = 600)
 print(p2)
@@ -118,7 +120,7 @@ Idents(SeppSubset_newUMAP) <- factor(
 # 2. Use only configured markers that are present in the active panel assay.
 dotplot_assay <- DefaultAssay(SeppSubset_newUMAP)
 existing_markers <- lapply(
-  markers,
+  reference_broad_markers(),
   function(features) intersect(features, rownames(SeppSubset_newUMAP[[dotplot_assay]]))
 )
 existing_markers <- existing_markers[lengths(existing_markers) > 0L]
@@ -139,7 +141,7 @@ p3 <- workflow_dotplot(
   scale.max = broad_dotplot_dot_max
 )
 p3 <- standardize_broad_dotplot(p3, dotplot_levels) +
-  ggtitle("High-Specificity Marker Expression by Cluster")
+  ggtitle("Sepp: High-Specificity Marker Expression by Cluster")
 p3_display <- patchwork::wrap_elements(full = workflow_dotplot_grob(p3))
 
 CairoTIFF(filename = file.path(plot_path, "SeppDotPlot_FC_newClusters_5k_newUMAP50v2_markers.tiff"), width = 10, height = 6, units = "in", res = 600)

@@ -17,6 +17,7 @@ suppressPackageStartupMessages({
 
 source(here("scripts", "R", "config.R"))
 source(here("scripts", "color_palette.R"))
+source(here("scripts", "R", "umap_label_helpers.R"))
 
 config <- load_pipeline_config()
 sample_manifest <- load_sample_manifest(config)
@@ -484,8 +485,11 @@ save_consensus_plots <- function(
 
     p_umap <- DimPlot(
       plot_obj, reduction = "umap", group.by = "consensus_label",
-      label = TRUE, cols = plot_colors
+      label = FALSE, cols = plot_colors
     ) + ggtitle(paste(sample_name, "Consensus labels —", title_suffix))
+    p_umap <- add_nonoverlapping_umap_labels(
+      p_umap, plot_obj, "consensus_label", "umap", config$runtime$random_seed
+    )
     Cairo::CairoTIFF(variant_paths[[1]], width = 8, height = 6, units = "in", res = 600)
     print(p_umap)
     grDevices::dev.off()

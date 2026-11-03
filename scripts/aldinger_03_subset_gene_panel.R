@@ -75,7 +75,7 @@ Idents(AldingerSubset_newUMAP) <- factor(
 # Plot UMAP, mapping colors to your cluster_colors vector
 p2 <- DimPlot(AldingerSubset_newUMAP, reduction = "umap", group.by = "clusters_refined") +
   scale_color_manual(values = cluster_colors) +
-  ggtitle("UMAP of Refined Clusters")
+  ggtitle("Aldinger: UMAP of Refined Clusters")
 
 # Save using CairoTIFF
 CairoTIFF(filename = file.path(plot_path, "AldingerUMAP_newClusters_5k_newUMAP50v2.tiff"),
@@ -112,7 +112,7 @@ Idents(AldingerSubset_newUMAP) <- factor(
 # Use only configured markers that are present in the active panel assay.
 dotplot_assay <- DefaultAssay(AldingerSubset_newUMAP)
 existing_markers <- lapply(
-  markers,
+  reference_broad_markers(),
   function(features) intersect(features, rownames(AldingerSubset_newUMAP[[dotplot_assay]]))
 )
 existing_markers <- existing_markers[lengths(existing_markers) > 0L]
@@ -133,7 +133,7 @@ p3 <- workflow_dotplot(
   scale.max = broad_dotplot_dot_max
 )
 p3 <- standardize_broad_dotplot(p3, dotplot_levels) +
-  ggtitle("High-Specificity Marker Expression by Cluster")
+  ggtitle("Aldinger: High-Specificity Marker Expression by Cluster")
 p3_display <- patchwork::wrap_elements(full = workflow_dotplot_grob(p3))
 
 # 1. Save Dotplot using CairoTIFF

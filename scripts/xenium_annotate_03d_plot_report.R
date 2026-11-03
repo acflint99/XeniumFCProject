@@ -276,7 +276,10 @@ suppressPackageStartupMessages({
     library(patchwork)
   }
 })
-if (!merge_pages) source(here("scripts", "color_palette.R"))
+if (!merge_pages) {
+  source(here("scripts", "color_palette.R"))
+  source(here("scripts", "R", "umap_label_helpers.R"))
+}
 
 dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
 if (render_page || merge_pages) {
@@ -455,11 +458,14 @@ build_page <- function(
     obj,
     reduction = "umap",
     group.by = "consensus_label",
-    label = TRUE,
+    label = FALSE,
     cols = plot_colors
   ) +
     ggtitle("UMAP") +
     NoLegend()
+  p_umap <- add_nonoverlapping_umap_labels(
+    p_umap, obj, "consensus_label", "umap", config$runtime$random_seed
+  )
 
   existing_markers <- lapply(precorrected_broad_markers(), function(features) intersect(features, rownames(obj)))
   existing_markers <- existing_markers[lengths(existing_markers) > 0L]

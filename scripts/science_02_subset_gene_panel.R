@@ -103,7 +103,8 @@ ScienceSubset$clusters_refined <- factor(
 
 # check UMAP
 p <- DimPlot(ScienceSubset, reduction = "umap", group.by = "clusters_refined") +
-  scale_color_manual(values = cluster_colors)
+  scale_color_manual(values = cluster_colors) +
+  ggtitle("Science: UMAP of Refined Clusters")
 
 CairoTIFF(filename = file.path(plot_path, "ScienceUMAP_FC_newClusters_5k.tiff"), width = 7, height = 6, units = "in", res = 600)
 print(p)
@@ -145,7 +146,8 @@ ScienceSubset_newUMAP <- RunUMAP(
 
 # 8️⃣ Plot UMAP with color_palette.R colors
 p2 <- DimPlot(ScienceSubset_newUMAP, reduction = "umap", group.by = "clusters_refined") +
-  scale_color_manual(values = cluster_colors)
+  scale_color_manual(values = cluster_colors) +
+  ggtitle("Science: UMAP of Refined Clusters")
 
 CairoTIFF(filename = file.path(plot_path, "ScienceUMAP_newClusters_5k_newUMAP50v2.tiff"), 
           width = 7, height = 6, units = "in", res = 600)
@@ -175,7 +177,7 @@ Idents(ScienceSubset_newUMAP) <- factor(
 
 dotplot_assay <- DefaultAssay(ScienceSubset_newUMAP)
 existing_markers <- lapply(
-  markers,
+  reference_broad_markers(),
   function(features) intersect(features, rownames(ScienceSubset_newUMAP[[dotplot_assay]]))
 )
 existing_markers <- existing_markers[lengths(existing_markers) > 0L]
@@ -196,7 +198,7 @@ p3 <- workflow_dotplot(
   scale.max = broad_dotplot_dot_max
 )
 p3 <- standardize_broad_dotplot(p3, dotplot_levels) +
-  ggtitle("High-Specificity Marker Expression by Cluster")
+  ggtitle("Science: High-Specificity Marker Expression by Cluster")
 p3_display <- patchwork::wrap_elements(full = workflow_dotplot_grob(p3))
 
 CairoTIFF(filename = file.path(plot_path, "ScienceDotPlot_newClusters_5k_newUMAP50v2_markers.tiff"), 
