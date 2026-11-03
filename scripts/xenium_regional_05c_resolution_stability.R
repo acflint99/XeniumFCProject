@@ -10,9 +10,9 @@ source(here("scripts", "R", "regional_resolution_inputs.R"))
 
 main <- function(args = commandArgs(trailingOnly = TRUE)) {
   flags <- c("--dry-run", "--list", "--overwrite", "--check-packages")
-  if (any(!args %in% flags & !grepl("^--(region|repeats|fraction|run-id)=.+$", args))) {
+  if (any(!args %in% flags & !grepl("^--(region|repeats|fraction|run-id|extra-resolutions)=.+$", args))) {
     stop("Usage: --region=VZ|RL|Residual [--repeats=5] [--fraction=0.8] [--run-id=pilot5] ",
-         "[--list|--dry-run|--check-packages] [--overwrite]")
+         "[--extra-resolutions=1.2] [--list|--dry-run|--check-packages] [--overwrite]")
   }
   option <- function(key, default) {
     values <- sub(paste0("^--", key, "="), "", args[startsWith(args, paste0("--", key, "="))])
@@ -29,6 +29,10 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
   if (!is.finite(fraction) || fraction <= 0 || fraction >= 1) stop("fraction must be between 0 and 1.")
   run_id <- option("run-id", paste0("pilot", repeats))
   if (!grepl("^[A-Za-z0-9][A-Za-z0-9_-]*$", run_id)) stop("Invalid run-id.")
+  extra_text <- option("extra-resolutions", "")
+  extra_resolutions <- if (!nzchar(extra_text)) numeric() else suppressWarnings(as.numeric(strsplit(extra_text, ",", fixed = TRUE)[[1]]))
+  if (anyNA(extra_resolutions) || any(!is.finite(extra_resolutions)) || any(extra_resolutions <= 0) ||
+      anyDuplicated(extra_resolutions)) stop("extra-resolutions must be a comma-separated list of unique positive numbers.")
   inspect_only <- any(c("--dry-run", "--list", "--check-packages") %in% args)
   if (inspect_only && "--overwrite" %in% args) stop("Inspection and overwrite cannot be combined.")
   config <- load_pipeline_config()
@@ -54,7 +58,9 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
   }
   if ("--list" %in% args) {
     cat("Region:", region, "| manifest samples:", length(samples), "| repeats:", repeats,
-        "| fraction:", fraction, "\nInput:", input, "\nOutput:", destination, "\n")
+        "| fraction:", fraction, "| diagnostic extra resolutions:",
+        if (length(extra_resolutions)) paste(extra_resolutions, collapse = "|") else "none",
+        "\nInput:", input, "\nOutput:", destination, "\n")
     return(invisible(NULL))
   }
   if ("--dry-run" %in% args) {
@@ -95,24 +101,28 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
       !isTRUE(all.equal(as.numeric(info$size), as.numeric(manifest$output_size))) ||
       !isTRUE(all.equal(as.numeric(info$mtime), as.numeric(manifest$output_mtime))) ||
       !identical(base_seed, as.integer(manifest$random_seed))) stop("Stage-5 input does not match its manifest.")
-  resolutions <- suppressWarnings(as.numeric(strsplit(manifest$resolutions, "|", fixed = TRUE)[[1]]))
-  allowed <- if (region == "VZ") c(0.3, 0.5, 0.8, 1) else if (region == "RL") c(0.3, 0.5, 0.8) else c(0.5, 0.8, 1)
-  if (length(resolutions) < 2L || anyNA(resolutions) || anyDuplicated(resolutions) ||
-      !all(resolutions %in% allowed) || !0.8 %in% resolutions) stop("Unexpected Stage-5 resolutions.")
-  resolutions <- sort(resolutions)
+  saved_resolutions <- suppressWarnings(as.numeric(strsplit(manifest$resolutions, "|", fixed = TRUE)[[1]]))
+  allowed <- if (region == "VZ") c(0.5, 0.8, 1, 1.2) else if (region == "RL") c(0.3, 0.5, 0.8, 1) else c(0.5, 0.8, 1)
+  if (length(saved_resolutions) < 2L || anyNA(saved_resolutions) || anyDuplicated(saved_resolutions) ||
+      !all(saved_resolutions %in% allowed) || !0.8 %in% saved_resolutions ||
+      any(extra_resolutions %in% saved_resolutions) || !all(extra_resolutions %in% allowed)) {
+    stop("Unexpected saved or requested diagnostic resolutions.")
+  }
+  resolutions <- sort(c(saved_resolutions, extra_resolutions))
   cluster_prefix <- if (region == "Residual") "residual_postQC_Xenium_snn_res." else "Xenium_snn_res."
-  columns <- paste0(cluster_prefix, resolutions)
+  saved_columns <- paste0(cluster_prefix, saved_resolutions)
   message(Sys.time(), ": reading ", input)
   obj <- readRDS(input)
   metadata <- obj[[]]
   ids <- colnames(obj)
   if (!length(ids) || anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids) ||
       !identical(rownames(metadata), ids) || ncol(obj) != manifest$cells_after_qc ||
-      !all(c("orig.ident", columns) %in% names(metadata))) stop("Invalid cell IDs, count, or required metadata.")
+      !all(c("orig.ident", saved_columns) %in% names(metadata))) stop("Invalid cell IDs, count, or required metadata.")
   sample_id <- as.character(metadata$orig.ident)
   regional_resolution_check_coverage(sample_id, samples, source_state$expected_counts)
   if (region == "Residual") validate_residual_qc_object(obj, source_state$state)
-  labels <- lapply(metadata[columns], as.character)
+  labels <- lapply(metadata[saved_columns], as.character)
+  names(labels) <- saved_columns
   if (any(vapply(labels, function(x) anyNA(x) || any(!nzchar(x)) || length(unique(x)) < 2L, logical(1)))) {
     stop("Missing, blank, or single-cluster partitions.")
   }
@@ -143,6 +153,25 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
   embedding <- embedding[, dims, drop = FALSE]
   if (any(!is.finite(embedding))) stop("Non-finite Harmony coordinates.")
   if (length(np$k.param) != 1L || !is.finite(np$k.param) || np$k.param < 1) stop("Invalid saved k.param.")
+  if (length(extra_resolutions)) {
+    if (!"random.seed" %in% names(cp) || length(cp$random.seed) != 1L || !is.finite(cp$random.seed)) {
+      stop("Saved clustering seed is required for a diagnostic-only partition.")
+    }
+    graph <- obj[["Xenium_snn"]]
+    if (is.null(graph) || !identical(rownames(graph), ids) || !identical(colnames(graph), ids) || any(!is.finite(graph@x))) {
+      stop("Invalid saved SNN values or cell order for diagnostic partitions.")
+    }
+    for (res in extra_resolutions) {
+      message(Sys.time(), ": clustering saved SNN at diagnostic resolution ", res)
+      partition <- do.call(Seurat::FindClusters, c(list(object = graph, resolution = res, verbose = TRUE), cp[c(required_cluster, "random.seed")]))
+      values <- as.character(partition[[1]])
+      if (ncol(partition) != 1L || !identical(rownames(partition), ids) || anyNA(values) ||
+          any(!nzchar(values)) || length(unique(values)) < 2L) stop("Invalid diagnostic partition at resolution ", res)
+      labels[[paste0(cluster_prefix, res)]] <- values
+    }
+    labels <- labels[paste0(cluster_prefix, resolutions)]
+    rm(graph, partition)
+  }
   rm(obj, metadata, commands, neighbor_commands, cluster_commands)
   invisible(gc())
   dir.create(parent, recursive = TRUE, showWarnings = FALSE)
@@ -161,7 +190,7 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
   tree <- regional_stability_tree(tree_data, prefix = cluster_prefix)
   ggplot2::ggsave(file.path(staging, "clustree.pdf"), tree, width = 12, height = 10, limitsize = FALSE)
   rm(tree_data, tree)
-  composition <- do.call(rbind, lapply(seq_along(columns), function(i) {
+  composition <- do.call(rbind, lapply(seq_along(resolutions), function(i) {
     x <- as.data.frame(table(cluster = labels[[i]], sample_id = factor(sample_id, levels = samples)), stringsAsFactors = FALSE)
     names(x)[3] <- "cells"
     x$resolution <- resolutions[i]
@@ -252,6 +281,8 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
     helper_md5 = unname(tools::md5sum(here("scripts", "R", "regional_cluster_stability.R"))),
     cells = length(ids), samples = length(samples), reduction = reduction,
     dims = paste(dims, collapse = "|"), resolutions = paste(resolutions, collapse = "|"),
+    saved_resolutions = paste(saved_resolutions, collapse = "|"),
+    diagnostic_extra_resolutions = if (length(extra_resolutions)) paste(extra_resolutions, collapse = "|") else "none",
     repeats = repeats, fraction = fraction, base_seed = base_seed,
     run_id = run_id, job_id = Sys.getenv("SLURM_JOB_ID", "local"),
     production_resolution = "0.8 (unchanged)", output_directory = destination)
@@ -269,7 +300,7 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
     "Each repeat samples without replacement within each biological sample at the same fraction (floor, minimum one).",
     "The complete production Harmony embedding is held fixed; neighbors are rebuilt on retained cells.",
     "Production graph/clustering parameters come from saved Seurat commands. Repeat seeds are base_seed + repeat_id.",
-    "For each saved resolution, restrict original labels to retained cells and find the best Jaccard match per cluster.",
+    "For saved resolutions, original labels are restricted to retained cells; explicitly requested diagnostic-only resolutions are computed once on the saved full SNN using its saved Louvain settings.",
     "Matching is many-to-one: merges and splits reduce recovery, but this is not a one-to-one label assignment.",
     "Absent clusters have NA recovery and are counted explicitly; quantiles describe repeat variation, not biological uncertainty.",
     "No universal stability cutoff or automatic resolution ranking is applied. Inspect rare clusters separately.",

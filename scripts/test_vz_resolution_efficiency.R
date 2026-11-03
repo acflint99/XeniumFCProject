@@ -5,6 +5,10 @@ here::i_am("scripts/test_vz_resolution_efficiency.R")
 source(here("scripts", "R", "vz_resolution_efficiency.R"))
 source(here("scripts", "R", "subcluster_review_markers.R"))
 expect_error <- function(expr) stopifnot(inherits(tryCatch(force(expr), error = identity), "error"))
+stopifnot(identical(vz_comparison_marker_workers("1", "1"), 1L))
+stopifnot(identical(vz_comparison_marker_workers("2", "2"), 2L))
+expect_error(vz_comparison_marker_workers("0", "2"))
+expect_error(vz_comparison_marker_workers("3", "2"))
 ids <- paste0("cell", 1:6)
 columns <- paste0("VZ_compare_res.", c(.5, .6, .7, .8))
 anchors <- data.frame(a = c("0", "0", "0", "1", "1", "1"),
@@ -12,7 +16,8 @@ anchors <- data.frame(a = c("0", "0", "0", "1", "1", "1"),
 assignments <- data.frame(cell_id = ids, sample_id = rep(c("A", "B"), each = 3))
 for (column in columns) assignments[[column]] <- anchors$b
 assignments[[columns[1]]] <- anchors$a
-key <- list(cell_ids = ids, sample_ids = assignments$sample_id, input_mtime = 1)
+key <- list(cell_ids = ids, sample_ids = assignments$sample_id, input_mtime = 1,
+  partition_implementation = "saved_snn_louvain_res1.2_v1")
 checkpoint <- list(key = key, assignments = assignments)
 vz_comparison_validate_checkpoint(checkpoint, key, columns, anchors)
 checkpoint_file <- tempfile(fileext = ".rds")
@@ -26,7 +31,15 @@ bad <- checkpoint; bad$assignments <- bad$assignments[6:1, ]
 expect_error(vz_comparison_validate_checkpoint(bad, key, columns, anchors))
 bad <- checkpoint; bad$assignments[[columns[1]]][1] <- "5"
 expect_error(vz_comparison_validate_checkpoint(bad, key, columns, anchors))
+bad <- checkpoint; bad$assignments[[columns[2]]][1] <- "5"
+expect_error(vz_comparison_validate_checkpoint(bad, key, columns, anchors))
 bad <- checkpoint; bad$assignments[[columns[2]]][1] <- NA
+expect_error(vz_comparison_validate_checkpoint(bad, key, columns, anchors))
+legacy_checkpoint <- checkpoint
+legacy_checkpoint$key$partition_implementation <- NULL
+legacy_checkpoint$key$implementation_md5 <- "legacy-file-hash"
+vz_comparison_validate_checkpoint(legacy_checkpoint, key, columns, anchors)
+bad <- legacy_checkpoint; bad$key$input_mtime <- 2
 expect_error(vz_comparison_validate_checkpoint(bad, key, columns, anchors))
 if (!requireNamespace("Seurat", quietly = TRUE)) stop("Seurat is required for the slimming/marker equivalence test.")
 future::plan(future::sequential)
@@ -60,6 +73,12 @@ marker_test <- function(x) Seurat::FindAllMarkers(x, assay = "Xenium", only.pos 
   test.use = "wilcox", verbose = FALSE)
 before <- marker_test(obj); after <- marker_test(slim)
 stopifnot(nrow(before) > 0, identical(before, after))
+if (future::supportsMulticore()) {
+  future::plan(future::multicore, workers = 2L)
+  parallel_after <- marker_test(slim)
+  future::plan(future::sequential)
+  stopifnot(identical(after, parallel_after))
+}
 {
   pdf_path <- tempfile(fileext = ".pdf"); availability_path <- tempfile(fileext = ".csv")
   write_focused_marker_dotplot(slim, list("Synthetic" = c("gene1", "gene9", "gene17")),

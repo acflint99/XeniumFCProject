@@ -3,9 +3,9 @@
 #SBATCH --output=/home/acflint/R/Projects/XeniumFCProject/logs/VZ_ResolutionCompare_%j.out
 #SBATCH --error=/home/acflint/R/Projects/XeniumFCProject/logs/VZ_ResolutionCompare_%j.err
 #SBATCH --time=12:00:00
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=256G
-#SBATCH --partition=short
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=600G
+#SBATCH --partition=medium
 #SBATCH --constraint=intel
 #SBATCH --mail-user=acflint@uab.edu
 #SBATCH --mail-type=END,FAIL,INVALID_DEPEND
@@ -18,7 +18,15 @@ cd /home/acflint/R/Projects/XeniumFCProject || exit 1
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
-# Keep one worker: VZ parallel object duplication previously caused OOMs.
+export VZ_RESOLUTION_COMPARE_MARKER_WORKERS="${VZ_RESOLUTION_COMPARE_MARKER_WORKERS:-2}"
+if [[ ! "${VZ_RESOLUTION_COMPARE_MARKER_WORKERS}" =~ ^[1-9][0-9]*$ ]] ||
+   (( VZ_RESOLUTION_COMPARE_MARKER_WORKERS > SLURM_CPUS_PER_TASK )); then
+  echo "VZ_RESOLUTION_COMPARE_MARKER_WORKERS must be a positive integer no larger than SLURM_CPUS_PER_TASK." >&2
+  exit 2
+fi
+# Two forked workers are used only after graph release and object slimming for
+# independent marker tests. Whole-object loading and resolution-1.2 clustering
+# remain sequential; this avoids the prior multi-worker integration OOM.
 # The project .Rprofile activates the existing renv; no installation in jobs.
 driver_options=("--run-id=${VZ_RESOLUTION_COMPARE_RUN_ID:-review1}")
 if [[ "${VZ_RESOLUTION_COMPARE_RESUME:-false}" == "true" ]]; then

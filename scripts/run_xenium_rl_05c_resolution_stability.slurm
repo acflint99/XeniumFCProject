@@ -21,12 +21,14 @@ export OPENBLAS_NUM_THREADS=1
 
 # .Rprofile activates the existing project renv; never install inside this job.
 driver_options=(--region=RL "--repeats=${STABILITY_REPEATS:-5}"
-  "--fraction=${STABILITY_FRACTION:-0.8}" "--run-id=${STABILITY_RUN_ID:-pilot5}")
+  "--fraction=${STABILITY_FRACTION:-0.8}" "--run-id=${STABILITY_RUN_ID:-pilot5}"
+  "--extra-resolutions=${STABILITY_EXTRA_RESOLUTIONS:-1.0}")
 if [[ "${STABILITY_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 else
   Rscript --max-ppsize=500000 scripts/xenium_regional_05c_resolution_stability.R \
     --region=RL --repeats="${STABILITY_REPEATS:-5}" \
-    --fraction="${STABILITY_FRACTION:-0.8}" --run-id="${STABILITY_RUN_ID:-pilot5}" --dry-run
+    --fraction="${STABILITY_FRACTION:-0.8}" --run-id="${STABILITY_RUN_ID:-pilot5}" \
+    --extra-resolutions="${STABILITY_EXTRA_RESOLUTIONS:-1.0}" --dry-run
 fi
 Rscript --max-ppsize=500000 scripts/xenium_regional_05c_resolution_stability.R "${driver_options[@]}"

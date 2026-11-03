@@ -1,17 +1,18 @@
 #!/usr/bin/env Rscript
-# Protected full-data comparison. Reuse saved 0.5/0.8 labels; calculate 0.6/0.7
+# Protected full-data comparison. Reuse saved 0.3/0.5/0.8 labels; calculate 1.0
 # on the identical saved SNN, with production Louvain parameters and seed.
 suppressPackageStartupMessages(library(here))
 here::i_am("scripts/xenium_rl_05d_compare_resolutions.R")
 source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "regional_cluster_stability.R"))
 source(here("scripts", "R", "regional_resolution_comparison.R"))
+source(here("scripts", "R", "rl_resolution_efficiency.R"))
 
 main <- function() {
   args <- commandArgs(trailingOnly = TRUE)
-  flags <- c("--list", "--dry-run", "--check-packages", "--overwrite")
+  flags <- c("--list", "--dry-run", "--check-packages", "--overwrite", "--tiff")
   if (any(!args %in% flags & !grepl("^--run-id=[A-Za-z0-9][A-Za-z0-9_-]*$", args))) {
-    stop("Usage: [--list|--dry-run|--check-packages] [--run-id=review1] [--overwrite]")
+    stop("Usage: [--list|--dry-run|--check-packages] [--run-id=review1] [--tiff] [--overwrite]")
   }
   run_id <- sub("^--run-id=", "", args[startsWith(args, "--run-id=")])
   if (length(run_id) > 1L) stop("Repeated --run-id.")
@@ -19,31 +20,35 @@ main <- function() {
   if ("--overwrite" %in% args && any(c("--list", "--dry-run", "--check-packages") %in% args)) {
     stop("Inspection and overwrite cannot be combined.")
   }
+  render_tiff <- "--tiff" %in% args
   config <- load_pipeline_config()
   samples <- load_sample_manifest(config)$sample_id
   if (!length(samples) || anyNA(samples) || any(!nzchar(samples)) || anyDuplicated(samples)) stop("Invalid sample manifest.")
-  resolutions <- c(0.5, 0.6, 0.7, 0.8)
+  resolutions <- c(0.3, 0.5, 0.8, 1.0)
+  anchor_resolutions <- c(0.3, 0.5, 0.8)
+  production_resolution <- 0.8
+  production_index <- match(production_resolution, resolutions)
   columns <- paste0("RL_compare_res.", resolutions)
   root <- here(config$project$outputs_dir, "xenium", "rl", "05_post_qc")
   input <- file.path(root, "rds", "Xenium_RL_postQC.rds")
   input_manifest <- file.path(root, "tables", "Xenium_RL_postQC_manifest.csv")
-  parent <- file.path(root, "diagnostics", "resolution_comparison_05_06_07_08")
+  parent <- file.path(root, "diagnostics", "resolution_comparison_03_05_08_10")
   destination <- file.path(parent, run_id)
   common <- c("clustree.pdf", "assignments.csv.gz", "cluster_summary.csv", "sample_composition.csv",
     "input_label_composition.csv", "all_pair_transitions.csv", "production0.8_transitions.csv",
     "focus_population_transitions.csv", "provenance.csv", "sessionInfo.txt", "METHODS.txt", "outputs.csv")
   per_resolution <- unlist(lapply(resolutions, function(res) paste0("res", res, "_",
     c("UMAP.pdf", "cluster6_UMAP.pdf", "top50_markers.csv", "marker_status.csv",
-      "focused_markers.pdf", "focused_markers.tif", "marker_availability.csv"))))
+      "focused_markers.pdf", if (render_tiff) "focused_markers.tif", "marker_availability.csv"))))
   outputs <- c(common, per_resolution)
-  packages <- c("Seurat", "SeuratObject", "Matrix", "future", "ggplot2", "clustree", "ggraph", "Cairo", "scattermore")
+  packages <- c("Seurat", "SeuratObject", "Matrix", "future", "ggplot2", "clustree", "ggraph", if (render_tiff) "Cairo", "scattermore")
   if ("--list" %in% args) {
-    cat("RL full-data comparison: 0.5 | 0.6 | 0.7 | 0.8\nManifest samples:", length(samples),
+    cat("RL full-data comparison: 0.3 | 0.5 | 0.8 | 1.0\nManifest samples:", length(samples),
         "\nInput:", input, "\nOutput:", destination, "\nNo array; no production RDS output.\n")
     return(invisible(NULL))
   }
   if ("--dry-run" %in% args) {
-    ok <- compact_dry_run("RL resolution 0.5/0.6/0.7/0.8 comparison (paths only; no RDS load)",
+    ok <- compact_dry_run("RL resolution 0.3/0.5/0.8/1.0 comparison (paths only; no RDS load)",
       inputs = c(input, input_manifest), outputs = file.path(destination, outputs),
       checks = c(manifest_valid = TRUE, destination_protected = !file.exists(destination)))
     if (!ok) stop("Dry-run failed; inspect missing inputs or choose a fresh run-id.")
@@ -61,6 +66,12 @@ main <- function() {
   source(here("scripts", "R", "subcluster_review_markers.R"))
   source(here("scripts", "color_palette.R"))
   marker_sets <- add_palette_markers_to_review(rl_focused_review_markers, rl_markers, "rl_markers")
+  marker_workers <- rl_comparison_marker_workers()
+  if (marker_workers > 1L && !future::supportsMulticore()) {
+    stop("RL resolution comparison marker parallelism requires fork support on this host.")
+  }
+  previous_future_plan <- future::plan()
+  on.exit(future::plan(previous_future_plan), add = TRUE)
   future::plan(future::sequential)
   seed <- as.integer(config$runtime$random_seed)
   if (length(seed) != 1L || is.na(seed) || seed < 0L) stop("Invalid configured marker/plot seed.")
@@ -77,14 +88,14 @@ main <- function() {
       !isTRUE(all.equal(as.numeric(info$size), as.numeric(provenance$output_size))) ||
       !isTRUE(all.equal(as.numeric(info$mtime), as.numeric(provenance$output_mtime))) ||
       !identical(seed, as.integer(provenance$random_seed)) ||
-      !all(c("0.5", "0.8") %in% strsplit(provenance$resolutions, "|", fixed = TRUE)[[1]])) {
+      !all(c("0.3", "0.5", "0.8") %in% strsplit(provenance$resolutions, "|", fixed = TRUE)[[1]])) {
     stop("Stage-5 RDS/provenance mismatch or missing anchor resolutions.")
   }
   message(Sys.time(), ": reading ", input)
   obj <- readRDS(input)
   ids <- colnames(obj)
   md <- obj[[]]
-  anchors <- c("Xenium_snn_res.0.5", "Xenium_snn_res.0.8")
+  anchors <- paste0("Xenium_snn_res.", anchor_resolutions)
   if (!length(ids) || anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids) ||
       !identical(rownames(md), ids) || length(ids) != provenance$cells_after_qc ||
       !all(c("orig.ident", "regional_consensus_label_pooled", anchors) %in% names(md))) {
@@ -111,7 +122,7 @@ main <- function() {
       length(cp$random.seed) != 1L || !is.finite(cp$random.seed)) stop("Unsupported/incomplete saved Louvain parameters.")
   assignments <- data.frame(cell_id = ids, sample_id = samples_in_object, stringsAsFactors = FALSE)
   for (i in seq_along(resolutions)) {
-    if (resolutions[i] %in% c(.5, .8)) {
+    if (resolutions[i] %in% anchor_resolutions) {
       values <- as.character(md[[paste0("Xenium_snn_res.", resolutions[i])]])
     } else {
       message(Sys.time(), ": clustering saved SNN at resolution ", resolutions[i])
@@ -125,15 +136,21 @@ main <- function() {
     assignments[[columns[i]]] <- values
     obj[[columns[i]]] <- factor(values, levels = as.character(sort(unique(numeric_values))))
   }
-  if (!all(c("1", "3", "5", "6", "8", "17") %in% assignments[[columns[4]]])) {
+  if (!all(c("1", "3", "5", "6", "8", "17") %in% assignments[[columns[production_index]]])) {
     stop("Expected production UBC/cluster-6/RL-SVZ review targets are absent; review the input before adapting targets.")
   }
+  rm(graph, commands, coords)
+  for (graph_name in names(obj@graphs)) obj[[graph_name]] <- NULL
+  invisible(gc())
   # Joining assay layers is needed for descriptive marker tests, never for clustering.
-  obj <- Seurat::JoinLayers(obj, assay = "Xenium")
+  # JoinLayers is exported by SeuratObject in the project-supported Seurat 5.3 environment.
+  obj <- SeuratObject::JoinLayers(obj, assay = "Xenium")
+  obj <- rl_comparison_slim(obj)
   if (!identical(colnames(obj), ids) || !all(vapply(anchors, function(column)
       identical(as.character(obj[[column, drop = TRUE]]), as.character(md[[column]])), logical(1)))) {
     stop("Layer joining changed IDs/order or saved anchor assignments.")
   }
+  if (marker_workers > 1L) future::plan(future::multicore, workers = marker_workers)
   staging <- tempfile(pattern = paste0(".staging_", run_id, "_"), tmpdir = parent)
   if (!dir.create(staging)) stop("Cannot create staging directory.")
   published <- FALSE
@@ -150,9 +167,9 @@ main <- function() {
     x
   })
   write_table(do.call(rbind, transitions), "all_pair_transitions.csv")
-  anchored <- do.call(rbind, lapply(1:3, function(i) {
-    x <- regional_resolution_contingency(assignments[[columns[4]]], assignments[[columns[i]]], ids)
-    x$from_resolution <- .8; x$to_resolution <- resolutions[i]; x
+  anchored <- do.call(rbind, lapply(setdiff(seq_along(resolutions), production_index), function(i) {
+    x <- regional_resolution_contingency(assignments[[columns[production_index]]], assignments[[columns[i]]], ids)
+    x$from_resolution <- production_resolution; x$to_resolution <- resolutions[i]; x
   }))
   write_table(anchored, "production0.8_transitions.csv")
   targets <- c("1" = "Production cluster 1 (UBC review)", "3" = "Production cluster 3 (UBC review)",
@@ -168,7 +185,7 @@ main <- function() {
     counts <- table(values)
     summaries[[i]] <- data.frame(resolution = res, cluster = names(counts), cells = as.integer(counts),
       samples = vapply(names(counts), function(x) length(unique(samples_in_object[values == x])), integer(1)),
-      assignment_source = if (res %in% c(.5, .8)) "saved_production" else "saved_SNN_new_partition")
+      assignment_source = if (res %in% anchor_resolutions) "saved_stage5_partition" else "saved_SNN_new_partition")
     composition <- as.data.frame(table(cluster = values, sample_id = factor(samples_in_object, levels = samples)))
     names(composition)[3] <- "cells"; composition$resolution <- res; compositions[[i]] <- composition
     label_composition <- as.data.frame(table(cluster = values, pooled_input_label = pooled_labels))
@@ -177,7 +194,7 @@ main <- function() {
     p <- Seurat::DimPlot(obj, reduction = "umap_clean", group.by = column, label = TRUE,
       label.size = 4, repel = TRUE, raster = TRUE) + ggplot2::ggtitle(paste("RL resolution", res))
     ggplot2::ggsave(file.path(staging, paste0(tag, "UMAP.pdf")), p, width = 12, height = 9)
-    obj$RL_compare_cluster6 <- factor(ifelse(assignments[[columns[4]]] == "6",
+    obj$RL_compare_cluster6 <- factor(ifelse(assignments[[columns[production_index]]] == "6",
       paste0("Cluster ", values), "Other cells"))
     categories <- levels(obj$RL_compare_cluster6)
     colors <- setNames(grDevices::hcl.colors(length(categories), "Dynamic"), categories)
@@ -202,8 +219,8 @@ main <- function() {
     write_table(status, paste0(tag, "marker_status.csv"))
     write_focused_marker_dotplot(obj, marker_sets, assay = "Xenium", group_by = column, branch = "RL comparison",
       resolution_label = as.character(res), availability_path = file.path(staging, paste0(tag, "marker_availability.csv")),
-      tiff_path = file.path(staging, paste0(tag, "focused_markers.tif")),
-      pdf_path = file.path(staging, paste0(tag, "focused_markers.pdf")))
+      tiff_path = if (render_tiff) file.path(staging, paste0(tag, "focused_markers.tif")) else NULL,
+      pdf_path = file.path(staging, paste0(tag, "focused_markers.pdf")), pdf_device = grDevices::pdf)
     rm(p, p6, markers, top); invisible(gc())
   }
   write_table(do.call(rbind, summaries), "cluster_summary.csv")
@@ -211,7 +228,10 @@ main <- function() {
   write_table(do.call(rbind, label_compositions), "input_label_composition.csv")
   parameters <- c(input = normalizePath(input), input_size = info$size, input_mtime = as.numeric(info$mtime),
     cells = length(ids), samples = length(samples), graph = "Xenium_snn (saved; never rebuilt)",
-    resolutions = paste(resolutions, collapse = "|"), reused_resolutions = "0.5|0.8", computed_resolutions = "0.6|0.7",
+    resolutions = paste(resolutions, collapse = "|"), reused_resolutions = "0.3|0.5|0.8", computed_resolutions = "1.0",
+    render_tiff = render_tiff, marker_workers = marker_workers,
+    marker_parallel_backend = if (marker_workers > 1L) "multicore" else "sequential",
+    efficiency = "saved SNN and anchors; slim working object; bounded marker parallelism; PDF default",
     configured_marker_plot_seed = seed, marker_max_cells_per_ident = 1000, marker_min_pct = .25,
     marker_logfc_threshold = .25, marker_test = "wilcox", marker_only_pos = TRUE,
     production_manifest_md5 = unname(tools::md5sum(input_manifest)),
@@ -224,8 +244,12 @@ main <- function() {
   write_table(data.frame(parameter = names(parameters), value = unname(parameters)), "provenance.csv")
   writeLines(capture.output(sessionInfo()), file.path(staging, "sessionInfo.txt"))
   writeLines(c("Full-data resolution sensitivity only; this is not subsampling stability or automatic annotation.",
-    "Saved partitions 0.5 and 0.8 are preserved exactly; 0.6 and 0.7 use the same saved SNN and production clustering seed/settings.",
+    "Saved partitions 0.3, 0.5 and 0.8 are preserved exactly; 1.0 uses the same saved SNN and production clustering seed/settings.",
     "Saved UMAP coordinates are reused for visualization. No normalization, integration, neighbor graph, QC or production labels are changed.",
+    "The working object is slimmed after clustering; all metadata/cells, joined Xenium counts/data and saved UMAP remain unchanged.",
+    "Graphs, unused assays, scaled data and unused reductions are released only in memory; production input is never written.",
+    "PDF-only marker plots are the default; --tiff adds duplicate high-resolution TIFF output.",
+    paste0("Marker tests use ", marker_workers, " worker(s) after object slimming; this changes runtime only."),
     "Cell-level Wilcoxon markers (up to 1000 cells per identity) are descriptive, not independent biological-replicate inference.",
     "Marker thresholds match the existing RL Stage-5b sensitivity workflow: only.pos=TRUE, min.pct=.25, logfc.threshold=.25.",
     "Clusters with fewer than 3 cells are explicitly marked not testable, never removed.",
