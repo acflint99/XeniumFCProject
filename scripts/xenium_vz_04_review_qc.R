@@ -26,14 +26,26 @@ remove_args <- grep("^--remove-clusters=", args, value = TRUE)
 if (length(remove_args) > 1L) stop("Supply --remove-clusters only once.")
 remove_supplied <- length(remove_args) == 1L
 remove_value <- if (remove_supplied) sub("^--remove-clusters=", "", remove_args) else ""
-exact_options <- c("--qc-only", "--dry-run", "--overwrite")
+additional_args <- grep("^--additional-postqc-clusters=", args, value = TRUE)
+if (length(additional_args) > 1L) stop("Supply --additional-postqc-clusters only once.")
+additional_clusters <- if (length(additional_args)) {
+  unique(trimws(strsplit(sub("^--additional-postqc-clusters=", "", additional_args), ",", fixed = TRUE)[[1]]))
+} else character()
+if (length(additional_args) && (!length(additional_clusters) || any(!nzchar(additional_clusters)))) {
+  stop("Additional post-QC cluster IDs must be nonempty.")
+}
+if (length(additional_args) && !remove_supplied) stop("Additional post-QC removals require --remove-clusters.")
+exact_options <- c("--qc-only", "--crosswalk-only", "--dry-run", "--overwrite")
 unknown_options <- args[startsWith(args, "--") & !args %in% exact_options &
-                          !grepl("^--remove-clusters=", args)]
+                          !grepl("^--remove-clusters=|^--additional-postqc-clusters=", args)]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
 if (any(!startsWith(args, "--"))) {
   stop("All arguments must be named options. See the usage message in this script.")
 }
+crosswalk_only <- "--crosswalk-only" %in% args
+if (crosswalk_only && !length(additional_clusters)) stop("--crosswalk-only requires --additional-postqc-clusters.")
 qc_only <- "--qc-only" %in% args
+if (crosswalk_only && qc_only) stop("Choose crosswalk or QC review mode, not both.")
 dry_run <- "--dry-run" %in% args
 overwrite <- "--overwrite" %in% args
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
@@ -72,16 +84,21 @@ cluster_sample_composition_heatmap_path <- file.path(
   plot_dir, "Xenium_VZ_RawSubcluster_SampleComposition_Heatmap.pdf"
 )
 removal_path <- file.path(table_dir, "Xenium_VZ_QC_removal_manifest.csv")
+additional_source <- file.path(output_root, "xenium", "vz", "06_subclusters", "rds", "Xenium_VZ_subclusters.rds")
+cell_exclusion_path <- file.path(table_dir, "Xenium_VZ_QC_removed_cells.csv")
+crosswalk_path <- file.path(table_dir, "Xenium_VZ_PostQC_to_PreQC_Cluster_Crosswalk.csv")
 unknown_qc_paths <- xenium_vz_rl_unknown_qc_output_paths("VZ", plot_dir, table_dir)
 qc_outputs <- c(
   summary_path, cluster_sample_summary_path, marker_path,
   unname(unknown_qc_paths), review_path, pdf_path,
   cluster_sample_qc_heatmap_path, cluster_sample_composition_heatmap_path
 )
-decision_outputs <- if (remove_supplied && !length(clusters_to_remove)) {
+decision_outputs <- if (crosswalk_only) {
+  crosswalk_path
+} else if (remove_supplied && !length(clusters_to_remove) && !length(additional_clusters)) {
   removal_path
 } else {
-  c(output_paths, removal_path)
+  c(output_paths, removal_path, if (length(additional_clusters)) c(cell_exclusion_path, crosswalk_path))
 }
 
 observed_names <- if (dir.exists(input_dir)) {
@@ -92,7 +109,7 @@ unexpected_names <- setdiff(observed_names, input_names)
 
 if (dry_run) {
   dry_run_inputs <- if (remove_supplied) {
-    c(merged_path, input_paths, qc_outputs)
+    c(merged_path, input_paths, qc_outputs, if (length(additional_clusters)) additional_source)
   } else {
     c(merged_path, input_paths)
   }
@@ -115,7 +132,7 @@ if (!qc_only && !remove_supplied) {
   stop(
     "Choose a QC stage explicitly:\n",
     "- --qc-only to create evidence for review\n",
-    "- --remove-clusters=23,24,25,27,28 for the reviewed VZ QC decision\n",
+    "- --remove-clusters=21,22,23,24,25,26,27,28,29,30,31,32,33 for the reviewed VZ QC decision\n",
     "- --remove-clusters=none after review when no cells should be removed"
   )
 }
@@ -431,7 +448,7 @@ if (!review_file_is_current) {
 }
 
 dir.create(table_dir, recursive = TRUE, showWarnings = FALSE)
-if (!length(clusters_to_remove)) {
+if (!length(clusters_to_remove) && !length(additional_clusters)) {
   removal_manifest <- build_zero_removal_routing_manifest(sample_ids, input_paths)
   inspection <- inspect_regional_qc_manifest(removal_manifest, sample_ids)
   if (!inspection$valid || !inspection$zero_removal) {
@@ -462,9 +479,68 @@ if (length(unknown_clusters)) stop("Requested VZ cluster(s) do not exist: ", pas
 cells_to_remove <- if (length(clusters_to_remove)) {
   colnames(obj)[as.character(obj[[cluster_column, drop = TRUE]]) %in% clusters_to_remove]
 } else character()
+# Keep only lightweight metadata while loading the post-QC source object.
+merged_meta <- data.frame(
+  cell_id = colnames(obj), sample_id = as.character(obj$orig.ident),
+  pre_qc_cluster = as.character(obj[[cluster_column, drop = TRUE]]),
+  stringsAsFactors = FALSE
+)
+if (anyDuplicated(merged_meta$cell_id) || anyNA(merged_meta$sample_id) ||
+    any(!merged_meta$sample_id %in% sample_ids) || anyNA(merged_meta$pre_qc_cluster)) {
+  stop("Invalid merged cell IDs, samples, or pre-QC cluster metadata.")
+}
 rm(obj)
 invisible(gc())
 
+if (length(additional_clusters)) {
+  if (!file.exists(additional_source)) stop("Post-QC source not found: ", additional_source)
+  post <- readRDS(additional_source)
+  if (!all(c(cluster_column, "orig.ident") %in% colnames(post[[]]))) {
+    stop("Post-QC source lacks cluster or sample metadata.")
+  }
+  post_ids <- colnames(post)
+  post_clusters <- as.character(post[[cluster_column, drop = TRUE]])
+  if (anyDuplicated(post_ids) || anyNA(post_clusters) || any(!nzchar(post_clusters))) {
+    stop("Invalid post-QC cell IDs or cluster identities.")
+  }
+  idx <- match(post_ids, merged_meta$cell_id)
+  if (anyNA(idx) || !identical(as.character(post$orig.ident), merged_meta$sample_id[idx])) {
+    stop("Post-QC cells do not match pre-QC cells and samples one-to-one.")
+  }
+  if (!setequal(post_ids, setdiff(merged_meta$cell_id, cells_to_remove))) {
+    stop("Post-QC source does not contain exactly the cells retained by the specified original QC decision.")
+  }
+  if (length(setdiff(additional_clusters, unique(post_clusters)))) {
+    stop("Requested additional post-QC cluster(s) are absent.")
+  }
+  crosswalk <- aggregate(
+    list(cells = rep.int(1L, length(post_ids))),
+    list(post_qc_cluster = post_clusters, pre_qc_cluster = merged_meta$pre_qc_cluster[idx]), sum
+  )
+  crosswalk$post_qc_fraction <- crosswalk$cells / ave(crosswalk$cells, crosswalk$post_qc_cluster, FUN = sum)
+  selected <- post_clusters %in% additional_clusters
+  additional_ids <- post_ids[selected]
+  message("Additional post-QC removal: ", length(additional_ids), " cells from cluster(s) ", paste(additional_clusters, collapse = ", "))
+  print(crosswalk[crosswalk$post_qc_cluster %in% additional_clusters, ], row.names = FALSE)
+  source_info <- file.info(additional_source)
+  cell_rows <- merged_meta[match(c(cells_to_remove, additional_ids), merged_meta$cell_id), , drop = FALSE]
+  cell_rows$reason <- c(rep("pre_QC_cluster", length(cells_to_remove)), rep("additional_post_QC_cluster", length(additional_ids)))
+  cell_rows$post_qc_cluster <- c(rep(NA_character_, length(cells_to_remove)), post_clusters[selected])
+  cell_rows$post_qc_source <- normalizePath(additional_source, mustWork = TRUE)
+  cell_rows$post_qc_source_size <- as.numeric(source_info$size)
+  cell_rows$post_qc_source_mtime <- as.numeric(source_info$mtime)
+  cells_to_remove <- cell_rows$cell_id
+  if (anyDuplicated(cells_to_remove)) stop("Duplicate cell IDs in combined QC removal.")
+  if (!crosswalk_only) write.csv(cell_rows, cell_exclusion_path, row.names = FALSE, na = "")
+  write.csv(crosswalk, crosswalk_path, row.names = FALSE)
+  if (crosswalk_only) {
+    message("Crosswalk written; no QC cells or decision outputs were changed: ", crosswalk_path)
+    quit(save = "no", status = 0L)
+  }
+  rm(post)
+  invisible(gc())
+}
+rm(merged_meta)
 dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 
 # Materialize one sample at a time in the main R process. Parallel PSOCK
@@ -478,6 +554,7 @@ rows <- lapply(seq_along(sample_ids), function(i) {
   required_metadata <- c("consensus_label", "PCW")
   missing_metadata <- setdiff(required_metadata, colnames(temp_obj[[]]))
   if (length(missing_metadata)) stop(sample_id, " lacks metadata: ", paste(missing_metadata, collapse = ", "))
+  if (anyDuplicated(colnames(temp_obj))) stop(sample_id, " has duplicate cell IDs.")
   integrated_barcodes <- paste0(sample_id, "_", colnames(temp_obj))
   remove_cells <- integrated_barcodes %in% cells_to_remove
   removed <- sum(remove_cells)
@@ -501,6 +578,11 @@ rows <- lapply(seq_along(sample_ids), function(i) {
   )
 })
 removal_manifest <- do.call(rbind, rows)
+if (length(additional_clusters)) {
+  removal_manifest$additional_postqc_clusters <- paste(additional_clusters, collapse = "|")
+  removal_manifest$cell_exclusion_path <- normalizePath(cell_exclusion_path, mustWork = TRUE)
+  removal_manifest$cell_exclusion_md5 <- unname(tools::md5sum(cell_exclusion_path))
+}
 inspection <- inspect_regional_qc_manifest(removal_manifest, sample_ids)
 if (!inspection$valid) {
   stop("VZ removal manifest is invalid:\n- ", paste(inspection$errors, collapse = "\n- "))

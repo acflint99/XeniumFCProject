@@ -7,18 +7,23 @@ suppressPackageStartupMessages(library(here))
 source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "consensus_labels.R"))
 source(here("scripts", "R", "xenium_vz_rl_qc_routing.R"))
+source(here("scripts", "R", "umap_label_helpers.R"))
 
 config <- load_pipeline_config()
 sample_ids <- load_sample_manifest(config)$sample_id
 args <- commandArgs(trailingOnly = TRUE)
-valid_options <- c("--dry-run", "--overwrite")
+valid_options <- c("--dry-run", "--overwrite", "--plots-only")
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
 if (any(!args %in% valid_options)) {
-  stop("Usage: Rscript scripts/xenium_rl_05_reintegrate_post_qc.R [--dry-run|--overwrite]")
+  stop(
+    "Usage: Rscript scripts/xenium_rl_05_reintegrate_post_qc.R ",
+    "[--plots-only] [--dry-run|--overwrite]"
+  )
 }
 dry_run <- "--dry-run" %in% args
 overwrite <- "--overwrite" %in% args
+plots_only <- "--plots-only" %in% args
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
 
 output_root <- here(config$project$outputs_dir)
@@ -83,6 +88,10 @@ plot_paths <- c(
   file.path(plot_path, paste0("Xenium_RL_PostQC_UMAP_Res_", res_list, ".tif"))
 )
 expected_outputs <- c(output_path, provenance_path, plot_paths)
+plot_refresh_paths <- c(
+  file.path(plot_path, "Xenium_RL_PostQC_OrigCluster_UMAP.tif"),
+  file.path(plot_path, paste0("Xenium_RL_PostQC_UMAP_Res_", full_res_list, ".tif"))
+)
 excluded_fast_path_outputs <- if (zero_removal_fast_path) {
   file.path(
     plot_path,
@@ -94,44 +103,58 @@ excluded_fast_path_outputs <- if (zero_removal_fast_path) {
 
 if (dry_run) {
   compact_dry_run(
-    if (zero_removal_fast_path) {
+    if (plots_only) {
+      "RL post-QC UMAP plot refresh"
+    } else if (zero_removal_fast_path) {
       "RL post-QC zero-removal reuse"
     } else {
       "RL post-QC reintegration"
     },
-    inputs = c(merged_path, review_path, removal_path),
-    outputs = expected_outputs,
-    checks = c(
-      review_manifest = review_ready,
-      removal_manifest = removal_ready,
-      no_excluded_full_outputs = !length(
-        excluded_fast_path_outputs[file.exists(excluded_fast_path_outputs)]
+    inputs = if (plots_only) output_path else c(merged_path, review_path, removal_path),
+    outputs = if (plots_only) plot_refresh_paths else expected_outputs,
+    checks = if (plots_only) {
+      c(post_qc_rds = file.exists(output_path))
+    } else {
+      c(
+        review_manifest = review_ready,
+        removal_manifest = removal_ready,
+        no_excluded_full_outputs = !length(
+          excluded_fast_path_outputs[file.exists(excluded_fast_path_outputs)]
+        )
       )
-    )
+    }
   )
   quit(save = "no", status = 0L)
 }
 
-if (!file.exists(merged_path)) stop("Merged RL input not found: ", merged_path)
-if (!review_ready) stop("RL QC review manifest is missing or invalid: ", review_path)
-if (!removal_ready) {
+if (plots_only && !file.exists(output_path)) {
+  stop("RL post-QC object not found for UMAP plot refresh: ", output_path)
+}
+if (!plots_only && !file.exists(merged_path)) stop("Merged RL input not found: ", merged_path)
+if (!plots_only && !review_ready) stop("RL QC review manifest is missing or invalid: ", review_path)
+if (!plots_only && !removal_ready) {
   stop(
     "RL QC removal manifest is missing or invalid: ", removal_path, "\n- ",
     paste(removal_inspection$errors, collapse = "\n- ")
   )
 }
 stale_excluded_outputs <- excluded_fast_path_outputs[file.exists(excluded_fast_path_outputs)]
-if (length(stale_excluded_outputs)) {
+if (!plots_only && length(stale_excluded_outputs)) {
   stop(
     "Refusing zero-removal reuse while excluded full-reintegration output(s) exist:\n- ",
     paste(stale_excluded_outputs, collapse = "\n- "),
     "\nArchive or remove them explicitly before running the fast path."
   )
 }
-existing_outputs <- expected_outputs[file.exists(expected_outputs)]
+outputs_to_protect <- if (plots_only) plot_refresh_paths else expected_outputs
+existing_outputs <- outputs_to_protect[file.exists(outputs_to_protect)]
 if (length(existing_outputs) && !overwrite) {
   stop(
-    "Refusing to overwrite existing RL post-QC outputs:\n- ",
+    if (plots_only) {
+      "Refusing to overwrite existing RL post-QC UMAP plot(s):\n- "
+    } else {
+      "Refusing to overwrite existing RL post-QC outputs:\n- "
+    },
     paste(existing_outputs, collapse = "\n- "),
     "\nUse --overwrite only after reviewing them."
   )
@@ -192,6 +215,38 @@ dir.create(plot_path, recursive = TRUE, showWarnings = FALSE)
 dir.create(rds_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(table_dir, recursive = TRUE, showWarnings = FALSE)
 
+if (plots_only) {
+  message("Loading the existing post-QC RL object for UMAP plot refresh...")
+  obj <- readRDS(output_path)
+  assay_prefix <- DefaultAssay(obj)
+  required_metadata <- c(
+    "orig.ident", "regional_consensus_label_pooled", "PCW",
+    paste0(assay_prefix, "_snn_res.", full_res_list)
+  )
+  missing_metadata <- setdiff(required_metadata, colnames(obj[[]]))
+  if (length(missing_metadata)) {
+    stop("Post-QC RL input lacks metadata: ", paste(missing_metadata, collapse = ", "))
+  }
+  if (!"harmony_clean" %in% Reductions(obj)) {
+    stop("Post-QC RL input lacks the harmony_clean reduction required for UMAP refresh.")
+  }
+  res_list <- full_res_list
+  message(
+    "Refreshing only umap_clean for plotting: 30 dimensions, ",
+    post_qc_umap_neighbors, " neighbors, min.dist ", post_qc_umap_min_dist,
+    ", spread 1. No RDS, Harmony, graph, cluster, label, or mapping output is changed."
+  )
+  obj <- RunUMAP(
+    obj,
+    reduction = "harmony_clean",
+    dims = seq_len(post_qc_dimensions),
+    n.neighbors = post_qc_umap_neighbors,
+    min.dist = post_qc_umap_min_dist,
+    spread = 1,
+    reduction.name = "umap_clean",
+    seed.use = config$runtime$random_seed
+  )
+} else {
 obj <- readRDS(merged_path)
 required_metadata <- c(
   "orig.ident", "consensus_label", "regional_consensus_label",
@@ -378,6 +433,7 @@ if (length(missing_post_qc_columns)) {
 if (!"umap_clean" %in% Reductions(obj)) {
   stop("RL post-QC object lacks the required umap_clean reduction.")
 }
+}
 
 pooled_regional_levels <- order_regional_consensus_levels(
   obj$regional_consensus_label_pooled, celltype_order
@@ -392,15 +448,17 @@ p1 <- DimPlot(obj,
               reduction = "umap_clean",
               group.by = "regional_consensus_label_pooled",
               cols = pooled_regional_colors,
-              label = TRUE,
-              label.size = 5,
-              label.box = TRUE,
+              label = FALSE,
               raster = TRUE,
               pt.size = 0.6,
               alpha = 0.8) +
   ggtitle("Refined RL UMAP - Pooled input labels") +
   theme_classic() +
   theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+p1 <- add_nonoverlapping_umap_labels(
+  p1, obj, "regional_consensus_label_pooled", "umap_clean",
+  seed = config$runtime$random_seed, size = 5
+)
 
 Cairo::CairoTIFF(
   filename = file.path(plot_path, paste0("Xenium_RL_PostQC_OrigCluster_UMAP.tif")),
@@ -454,6 +512,7 @@ for(res in res_list) {
   gc()
 }
 
+if (!plots_only) {
 saveRDS(obj, output_path, compress = FALSE)
 output_info <- file.info(output_path)
 write.csv(
@@ -506,5 +565,8 @@ write.csv(
   provenance_path,
   row.names = FALSE
 )
+} else {
+  message("Completed RL post-QC UMAP plot refresh without modifying the post-QC RDS or provenance manifest.")
+}
 plan(sequential)
 check_mem("PIPELINE COMPLETE - FILE SAVED")

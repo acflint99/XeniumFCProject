@@ -1,4 +1,4 @@
-# Efficient VZ comparison: resolutions 0.5, 0.6, 0.7 and 0.8
+# Efficient VZ comparison: resolutions 0.5, 0.8, 1.0 and 1.2
 
 Run `xenium_vz_05d_compare_resolutions.R` on the existing post-QC VZ object.
 This is a protected full-data comparison after Stage 5, not a new subsampling
@@ -8,11 +8,11 @@ parameters, marker thresholds or existing outputs are changed.
 ## Speed and memory improvements
 
 - Load the approximately 77.6-GB input file once per job.
-- Preserve the saved 0.5 and 0.8 assignments exactly. Compute only 0.6/0.7 on
+- Preserve the saved 0.5, 0.8 and 1.0 assignments exactly. Compute only 1.2 on
   the existing `Xenium_snn`, using the saved Louvain parameters and original seed.
   No PCA, Harmony, neighbor construction or UMAP fitting is performed.
 - Save a partition-only checkpoint immediately after clustering. Explicit resume
-  can skip both new clusterings after a downstream failure. It still loads the
+  can skip the new clustering after a downstream failure. It still loads the
   production object for expression summaries and marker tests.
 - Release graphs after clustering. After joining Xenium layers, slim only the
   in-memory working object to Xenium counts/data, all metadata/cells and the saved
@@ -29,8 +29,12 @@ parameters, marker thresholds or existing outputs are changed.
   that could change fold changes, background comparisons and marker selection.
 - Record whether optional `presto` is already installed. Seurat may use its
   existing accelerated backend; this script never installs or changes packages.
-- Keep one worker. Earlier VZ parallel object duplication caused OOM failures.
-  There is no claimed measured speedup until this new comparison is timed.
+- The job keeps whole-object loading and resolution-1.2 clustering sequential,
+  then runs marker tests with two forked workers after releasing graphs and
+  slimming the in-memory object. This is runtime-only parallelism: saved
+  partitions, markers, seed, and thresholds are unchanged. The 600-GB request
+  provides headroom because the prior single-worker VZ review reached 152 GB.
+  Set `VZ_RESOLUTION_COMPARE_MARKER_WORKERS=1` for a conservative retry.
 
 ## Files to synchronize to HPC
 
@@ -70,21 +74,18 @@ then
 fi
 ```
 
-Estimated active runtime: **3–10 hours**, excluding queue wait, for one pooled
+Estimated active runtime: **2–8 hours**, excluding queue wait, for one pooled
 job. Confidence is low. Basis: the 1,447,477-cell VZ pilot needed 158–173 minutes
-per repeat for an 80% graph rebuild and four partitions. This job computes two
-full-data partitions without rebuilding the graph, then four marker/plot reviews.
+per repeat for an 80% graph rebuild and four partitions. This job computes one
+full-data partition without rebuilding the graph, then four marker/plot reviews.
 The current VZ Stage-6 review took 46m19s; the earlier review measured 152.09 GiB
 MaxRSS, but stages and evidence reuse differ. The new comparison has not been
 benchmarked, and the improvements do not justify a guaranteed speedup factor.
 
-Requested resources: **12 hours, one CPU, 256 GB, short partition**, matching
-the established VZ Stage-6 review launcher. This allocation is for the sequential
-diagnostic, not the 600-GB full reintegration. Initial loading/clustering remains
-the peak-memory uncertainty; `timings.csv` records individual load, clustering,
-layer-join, slimming, marker and focused-plot times to refine future requests.
-The pipeline's previous parallel worker failures are a reason to retain sequential
-execution rather than add CPUs without a measured benefit.
+Requested resources: **12 hours, two CPUs, 600 GB, medium partition**. The
+additional CPU is used only for marker tests after slimming; initial loading and
+clustering remain sequential. `timings.csv` records individual load, clustering,
+layer-join, slimming, marker and focused-plot times to refine this estimate.
 
 Collect actual resource history after completion (normally under one minute):
 
@@ -94,10 +95,10 @@ sacct -j <JOB_ID> --format=JobID,Elapsed,State,MaxRSS,ReqMem,AllocCPUS,ExitCode
 
 ## Retry without recalculating completed partitions
 
-After both new partitions are computed, a label-only checkpoint is published at:
+After the new 1.2 partition is computed, a label-only checkpoint is published at:
 
 ```text
-outputs/xenium/vz/05_post_qc/diagnostics/resolution_comparison_05_06_07_08/.review1_partitions.rds
+outputs/xenium/vz/05_post_qc/diagnostics/resolution_comparison_05_08_10_12/.review1_partitions.rds
 ```
 
 It contains assignments, IDs and provenance, not expression matrices or a Seurat
@@ -115,9 +116,9 @@ sbatch --export=ALL,VZ_RESOLUTION_COMPARE_RESUME=true \
 
 Resume checks input path/size/time, Stage-5 manifest, configuration and sample
 manifest checksums, driver/helper checksums, Seurat/SeuratObject versions, saved
-clustering parameters, exact ordered cell/sample IDs and original 0.5/0.8 anchors.
+clustering parameters, exact ordered cell/sample IDs and original 0.5/0.8/1.0 anchors.
 A mismatch is an error. A script/input change may therefore require a fresh run ID.
-Resume saves the two clustering steps but repeats input loading, marker tests and
+Resume saves the 1.2 clustering step but repeats input loading, marker tests and
 plots; expected runtime is provisionally **1–5 hours**, low confidence from the
 four review tasks. If a failure happens before the checkpoint is complete, use
 a new run ID rather than request resume from a missing checkpoint.
@@ -137,7 +138,7 @@ time/I/O. Standard PDF review uses all cells; there is no display subsampling.
 Default complete directory:
 
 ```text
-/home/acflint/R/Projects/XeniumFCProject/outputs/xenium/vz/05_post_qc/diagnostics/resolution_comparison_05_06_07_08/review1/
+/home/acflint/R/Projects/XeniumFCProject/outputs/xenium/vz/05_post_qc/diagnostics/resolution_comparison_05_08_10_12/review1/
 ```
 
 - `clustree.pdf`: four-resolution full-data membership relationships.
@@ -148,9 +149,10 @@ Default complete directory:
   `marker_availability.csv`: descriptive markers and explicit rare-cluster/panel
   limitations. Clusters with fewer than three cells are retained but not tested.
 - `production0.8_transitions.csv`: exact transitions from each current 0.8 cluster
-  into 0.5/0.6/0.7, with source-retention and destination-composition fractions.
-- `focus_population_transitions.csv`: the same evidence for current clusters
-  8/12/17/19/20/21/24, chosen from the weak/variable pilot populations.
+  into 0.5/1.0/1.2, with source-retention and destination-composition fractions.
+- `focus_population_transitions.csv`: the same transition evidence for every
+  current resolution-0.8 cluster. Cluster numbers are recalculated after each
+  approved QC decision and are never assumed to retain historical identities.
 - `all_pair_transitions.csv`, `assignments.csv.gz`, `cluster_summary.csv`,
   `sample_composition.csv`, `input_label_composition.csv`: complete cell-ID
   assignments and cross-resolution/sample/input-label summaries.

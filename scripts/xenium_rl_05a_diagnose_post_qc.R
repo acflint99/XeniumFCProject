@@ -43,7 +43,6 @@ diagnostic_root <- file.path(output_root, "xenium", "rl", "05_post_qc", "diagnos
 plot_dir <- file.path(diagnostic_root, "plots")
 table_dir <- file.path(diagnostic_root, "tables")
 
-focus_clusters <- c("6", "15")
 dimensions <- 30L
 umap_neighbors <- 30L
 neighbor_k_values <- c(30L, 50L)
@@ -51,6 +50,27 @@ resolutions <- c(0.3, 0.5, 0.8)
 cluster_column <- "Xenium_snn_res.0.8"
 random_seed <- as.integer(config$runtime$random_seed)
 
+required_inputs <- c(
+  stage3_path, removal_path, stage4_marker_path, stage5_path, stage5_manifest_path
+)
+
+removal_manifest <- if (file.exists(removal_path)) {
+  read.csv(removal_path, stringsAsFactors = FALSE)
+} else NULL
+removal_inspection <- inspect_regional_qc_manifest(removal_manifest, sample_ids)
+removal_decisions <- if (!is.null(removal_manifest) &&
+                         "clusters_removed" %in% names(removal_manifest)) {
+  unique(as.character(removal_manifest$clusters_removed))
+} else {
+  character()
+}
+focus_clusters <- if (isTRUE(removal_inspection$valid) &&
+                      length(removal_decisions) == 1L &&
+                      !identical(removal_decisions, "none")) {
+  strsplit(removal_decisions, "|", fixed = TRUE)[[1]]
+} else {
+  character()
+}
 retained_plot_name <- "RL_Diagnostic_01_Stage3_RetainedCells_OriginalUMAP_Res0.8.tif"
 highlight_plot_names <- paste0(
   "RL_Diagnostic_02_Stage3_RemovedCluster_", focus_clusters, "_OriginalUMAP.tif"
@@ -74,14 +94,6 @@ expected_outputs <- c(
   file.path(plot_dir, c(retained_plot_name, highlight_plot_names, graph_plot_names)),
   file.path(table_dir, table_names)
 )
-required_inputs <- c(
-  stage3_path, removal_path, stage4_marker_path, stage5_path, stage5_manifest_path
-)
-
-removal_manifest <- if (file.exists(removal_path)) {
-  read.csv(removal_path, stringsAsFactors = FALSE)
-} else NULL
-removal_inspection <- inspect_regional_qc_manifest(removal_manifest, sample_ids)
 
 if (dry_run) {
   compact_dry_run(
@@ -220,17 +232,10 @@ on.exit({
   }
 }, add = TRUE)
 
-removal_decisions <- unique(as.character(removal_manifest$clusters_removed))
 if (length(removal_decisions) != 1L || identical(removal_decisions, "none")) {
   stop("RL removal manifest does not contain one consistent nonzero decision.")
 }
-clusters_to_remove <- strsplit(removal_decisions, "|", fixed = TRUE)[[1]]
-if (!all(focus_clusters %in% clusters_to_remove)) {
-  stop(
-    "The reviewed removal decision no longer includes focus cluster(s): ",
-    paste(setdiff(focus_clusters, clusters_to_remove), collapse = ", ")
-  )
-}
+clusters_to_remove <- focus_clusters
 
 message("Loading stage-3 RL object for diagnostics 1-3: ", stage3_path)
 stage3 <- readRDS(stage3_path)
@@ -301,7 +306,10 @@ retained_plot <- DimPlot(
 save_tiff(retained_plot, file.path(staging_plot_dir, retained_plot_name))
 rm(retained_plot)
 
-highlight_colors <- c("6" = "#D73027", "15" = "#4575B4")
+highlight_colors <- stats::setNames(
+  grDevices::hcl.colors(length(focus_clusters), palette = "Dynamic"),
+  focus_clusters
+)
 for (focus_cluster in focus_clusters) {
   focus_cell_ids <- colnames(stage3_light)[
     as.character(stage3_light[[cluster_column, drop = TRUE]]) == focus_cluster

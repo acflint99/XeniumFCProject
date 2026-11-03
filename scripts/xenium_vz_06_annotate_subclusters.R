@@ -16,9 +16,9 @@ if (length(resolution_args) > 1L) stop("Specify --resolution only once.")
 subcluster_resolution <- if (length(resolution_args)) {
   suppressWarnings(as.numeric(sub("^--resolution=", "", resolution_args)))
 } else {
-  0.8
+  1.0
 }
-supported_review_resolutions <- c(0.3, 0.5, 0.8)
+supported_review_resolutions <- c(0.5, 0.8, 1.0)
 if (!is.finite(subcluster_resolution) ||
     !subcluster_resolution %in% supported_review_resolutions) {
   stop(
@@ -41,7 +41,7 @@ if (any(!args %in% valid_options)) {
   stop(
     "Usage: Rscript scripts/xenium_vz_06_annotate_subclusters.R ",
     "(--review-only|--apply-reviewed-labels|--plots-only|--umaps-only) ",
-    "[--resolution=0.3|0.5|0.8] [--dry-run|--overwrite]"
+    "[--resolution=0.5|0.8|1.0] [--dry-run|--overwrite]"
   )
 }
 review_only <- "--review-only" %in% args
@@ -57,8 +57,10 @@ if (sum(c(review_only, apply_reviewed_labels, plots_only, umaps_only)) != 1L) {
     "--plots-only/--umaps-only."
   )
 }
-if ((plots_only || umaps_only) && !identical(subcluster_resolution_label, "0.8")) {
-  stop("--plots-only and --umaps-only require --resolution=0.8 for the approved production object.")
+production_resolution_label <- "1"
+if ((plots_only || umaps_only) && !identical(subcluster_resolution_label, production_resolution_label)) {
+  stop("--plots-only and --umaps-only require --resolution=", production_resolution_label,
+       " for the approved production object.")
 }
 
 output_root <- here(config$project$outputs_dir)
@@ -133,7 +135,7 @@ review_focused_dotplot_pdf_path <- file.path(
   )
 )
 replicate_marker_dir <- file.path(
-  table_path, "replicate_marker_evidence"
+  table_path, paste0("replicate_marker_evidence_Res", subcluster_resolution_label)
 )
 replicate_marker_paths <- file.path(replicate_marker_dir, c(
   "Xenium_VZ_ReplicateAware_Marker_Evidence.csv",
@@ -143,7 +145,7 @@ replicate_marker_paths <- file.path(replicate_marker_dir, c(
   "Xenium_VZ_ReplicateAware_Marker_Provenance.csv"
 ))
 production_replicate_evidence_required <- identical(
-  subcluster_resolution_label, "0.8"
+  subcluster_resolution_label, production_resolution_label
 )
 review_outputs <- c(
   review_top10_marker_path, review_top50_marker_path,
@@ -328,14 +330,14 @@ if (apply_reviewed_labels && production_replicate_evidence_required) {
   if (length(missing_replicate_outputs)) {
     stop(
       "Run xenium_vz_06a_build_replicate_marker_evidence.R before the ",
-      "production resolution-0.8 review. Missing or empty:\n- ",
+      "production ", cluster_column, " review. Missing or empty:\n- ",
       paste(missing_replicate_outputs, collapse = "\n- ")
     )
   }
   if (!replicate_marker_provenance_matches_input()) {
     stop(
       "VZ replicate-aware marker evidence does not match the current ",
-      "post-QC object and resolution-0.8 cluster column; rerun Stage 06a."
+      "post-QC object and ", cluster_column, "; rerun Stage 06a."
     )
   }
 }
@@ -780,13 +782,10 @@ if (!review_is_current) {
   stop("VZ post-QC input or clusters changed after review; rerun --review-only.")
 }
 
-# User-approved 2026-10-18 map for the NEW 1,447,477-cell post-QC review.
-# Pre-QC removals: 10,23,24,25,27,28. These are not post-QC cluster IDs.
-# Post-QC22 is retained as Unresolved; post-QC23 shares Patterning PCs with 0.
-# PC developmental states and Pre-OPCs remain working interpretations.
-if (ncol(obj) != 1447477L) {
-  stop("The approved 2026-10-18 VZ label map requires the reviewed 1,447,477-cell input; review changed inputs before labeling.")
-}
+# Resolution-1 label map approved after review on 2026-11-02. Raw clusters,
+# cell IDs, sample IDs, and all pre-existing metadata are retained unchanged.
+# Cluster 23 is collapsed with cluster 5 only at the annotation level; cluster
+# 24 remains Unresolved. The historical resolution-0.8 map remains available.
 reviewed_label_maps <- list(
   "0.8" = c(
     "0" = "Patterning PCs",
@@ -814,8 +813,41 @@ reviewed_label_maps <- list(
     "22" = "Unresolved",
     "23" = "Patterning PCs",
     "24" = "Maturing PCs"
+  ),
+  "1" = c(
+    "0" = "Early-born Purkinjes",
+    "1" = "MLIs",
+    "2" = "Radial Glia",
+    "3" = "Bergmann Glia",
+    "4" = "Astroglia",
+    "5" = "Immature Purkinjes",
+    "6" = "Immature Neurons",
+    "7" = "Late-born Purkinjes 1",
+    "8" = "Late-born Purkinjes 2",
+    "9" = "GABA Progenitors",
+    "10" = "Cycling Radial Glia",
+    "11" = "iCN",
+    "12" = "Golgi Cells",
+    "13" = "Maturing Purkinjes",
+    "14" = "RL VZ",
+    "15" = "Pre-OPCs",
+    "16" = "Cycling Progenitors",
+    "17" = "VZPs",
+    "18" = "OPCs",
+    "19" = "Cycling Progenitors",
+    "20" = "Ependymal Cells",
+    "21" = "Mature UBCs",
+    "22" = "Cycling VZPs",
+    "23" = "Immature Purkinjes",
+    "24" = "Unresolved"
   )
 )
+if (identical(subcluster_resolution_label, "1") && ncol(obj) != 1426298L) {
+  stop(
+    "The approved resolution-1 VZ label map requires the reviewed 1,426,298-cell input; ",
+    "review changed inputs before labeling."
+  )
+}
 
 new_labels <- reviewed_label_maps[[subcluster_resolution_label]]
 if (is.null(new_labels) || !length(new_labels)) {
@@ -1073,6 +1105,10 @@ save_vz_split_dotplot(
 # ----------------------------------------------------------------
 check_mem("STARTING HEATMAP GENERATION")
 
+# DotPlots deliberately use a reversed temporary identity order. Restore the
+# approved developmental order before deriving heatmap markers and cells.
+Idents(obj) <- "VZ_subcluster"
+
 # 1. Identify Markers (if not already in environment from earlier)
 # We use a lower max.cells.per.ident to speed up the heatmap calculation
 message("Finding top 5 markers for heatmap...")
@@ -1091,26 +1127,37 @@ heatmap_markers <- with_future_workers(
 top5_markers <- heatmap_markers %>%
   group_by(cluster) %>%
   slice_max(n = 5, order_by = avg_log2FC) %>%
+  ungroup() %>%
+  mutate(cluster = factor(cluster, levels = active_vz_order)) %>%
+  arrange(cluster, desc(avg_log2FC), gene) %>%
   pull(gene) %>%
   unique()
-
-top5_markers <- rev(top5_markers)
 
 # 3. Scale the data for the specific markers only
 # (Necessary for DoHeatmap to show relative expression)
 # Just run the plot on a temporary scaled version:
 temp_obj <- ScaleData(obj, features = top5_markers, verbose = FALSE)
+heatmap_obj <- subset(temp_obj, downsample = 100, seed = config$runtime$random_seed)
+heatmap_obj$VZ_subcluster <- factor(
+  as.character(heatmap_obj$VZ_subcluster), levels = active_vz_order
+)
+heatmap_obj$VZ_subcluster <- droplevels(heatmap_obj$VZ_subcluster)
+Idents(heatmap_obj) <- "VZ_subcluster"
+
+# Long resolution-1 labels require more space than the historical fixed
+# 14-inch layout; derive a readable size from the observed cluster count.
+heatmap_width <- max(18, 2 + 0.8 * length(levels(heatmap_obj$VZ_subcluster)))
+heatmap_height <- 12
 
 # 4. Create Heatmap
-# We downsample the plot to 100 cells per group so the labels are readable
-# 1. Prepare the plot without the default lines
+# We downsample to 100 cells per group and use vertical labels for readability.
 p4 <- DoHeatmap(
-  subset(temp_obj, downsample = 100),
+  heatmap_obj,
   features = top5_markers,
   group.by = "VZ_subcluster",
-  group.colors = vz_palette,
+  group.colors = unname(vz_palette[levels(heatmap_obj$VZ_subcluster)]),
   size = 4,
-  angle = 45,
+  angle = 90,
   draw.lines = TRUE,
   raster = FALSE
 ) +
@@ -1125,14 +1172,14 @@ p4 <- DoHeatmap(
 # 4. SAVE AS PDF
 ggplot2::ggsave(
   file.path(plot_path, paste0("Xenium_VZ_Subcluster_Top5_Heatmap.pdf")),
-  p4, width = 14, height = 12, device = grDevices::cairo_pdf
+  p4, width = heatmap_width, height = heatmap_height, device = grDevices::cairo_pdf
 )
 
 # 5. Save the Heatmap
 Cairo::CairoTIFF(
   filename = file.path(plot_path, paste0("Xenium_VZ_Subcluster_Top5_Heatmap.tif")),
-  width = 14,
-  height = 12,
+  width = heatmap_width,
+  height = heatmap_height,
   units = "in",
   res = 600
 )

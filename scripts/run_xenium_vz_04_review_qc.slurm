@@ -30,7 +30,7 @@ case "${VZ_QC_MODE:-review}" in
     ;;
   apply|crosswalk)
     if [[ -z "${VZ_QC_REMOVE_CLUSTERS:-}" ]]; then
-      echo "VZ_QC_REMOVE_CLUSTERS must explicitly name the newly reviewed clusters or 'none' (current reviewed decision: 23,24,25,27,28)." >&2
+      echo "VZ_QC_REMOVE_CLUSTERS must explicitly name the newly reviewed clusters or 'none' (current reviewed decision: 21,22,23,24,25,26,27,28,29,30,31,32,33)." >&2
       exit 2
     fi
     if [[ "${VZ_QC_MODE}" == "crosswalk" ]]; then

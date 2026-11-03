@@ -16,6 +16,7 @@ source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "downstream_resource_logging.R"))
 source(here("scripts", "color_palette.R"))
 source(here("scripts", "R", "corrected_broad_labels.R"))
+source(here("scripts", "R", "umap_label_helpers.R"))
 
 config <- load_pipeline_config()
 sample_ids <- load_sample_manifest(config)$sample_id
@@ -190,19 +191,26 @@ grDevices::dev.off()
 
 p_broad <- DimPlot(
   obj, reduction = "umap.harmony", group.by = "consensus_label",
-  label = TRUE, raster = TRUE, cols = resolve_cluster_colors(consensus_levels)
+  label = FALSE, raster = TRUE, cols = resolve_cluster_colors(consensus_levels)
 ) + ggtitle("Integrated: Broad Clusters")
+p_broad <- add_nonoverlapping_umap_labels(
+  p_broad, obj, "consensus_label", "umap.harmony", config$runtime$random_seed
+)
 Cairo::CairoTIFF(plot_paths[[2]], width = 14, height = 14, units = "in", res = 600)
 print(p_broad)
 grDevices::dev.off()
 
 p_subcluster <- DimPlot(
   obj, reduction = "umap.harmony", group.by = "comb_subcluster",
-  label = TRUE, label.size = 3.5, repel = TRUE, label.box = TRUE,
+  label = FALSE,
   raster = TRUE, alpha = 0.6, cols = subcluster_colors
 ) + ggtitle("Integrated: Subclusters") +
   theme(legend.text = element_text(size = 9), legend.key.size = grid::unit(0.5, "cm")) +
   guides(color = guide_legend(ncol = 1, override.aes = list(size = 5)))
+p_subcluster <- add_nonoverlapping_umap_labels(
+  p_subcluster, obj, "comb_subcluster", "umap.harmony", config$runtime$random_seed,
+  size = 3.5
+)
 Cairo::CairoTIFF(plot_paths[[3]], width = 14, height = 14, units = "in", res = 600)
 print(p_subcluster)
 grDevices::dev.off()
@@ -214,8 +222,11 @@ obj$corrected_broad_label <- factor(
 corrected_colors <- resolve_cluster_colors(corrected_levels)
 p_corrected <- DimPlot(
   obj, reduction = "umap.harmony", group.by = "corrected_broad_label",
-  label = TRUE, raster = TRUE, cols = corrected_colors
+  label = FALSE, raster = TRUE, cols = corrected_colors
 ) + ggtitle("Integrated: Corrected Broad Labels")
+p_corrected <- add_nonoverlapping_umap_labels(
+  p_corrected, obj, "corrected_broad_label", "umap.harmony", config$runtime$random_seed
+)
 Cairo::CairoTIFF(plot_paths[[4]], width = 14, height = 14, units = "in", res = 600)
 print(p_corrected)
 grDevices::dev.off()

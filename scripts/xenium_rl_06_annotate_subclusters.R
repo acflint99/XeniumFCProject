@@ -4,6 +4,9 @@
 rm(list = ls())
 
 suppressPackageStartupMessages(library(here))
+if (!requireNamespace("ggrepel", quietly = TRUE)) {
+  stop("ggrepel is required to draw non-overlapping RL UMAP labels.")
+}
 source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "consensus_labels.R"))
 source(here("scripts", "R", "subcluster_review_markers.R"))
@@ -166,6 +169,7 @@ expected_outputs <- c(
   file.path(table_path, "Xenium_RL_Subcluster_Markers.csv"),
   file.path(plot_path, "Xenium_RL_Subcluster_QC_Violins.pdf"),
   file.path(plot_path, "Xenium_RL_Subcluster_UMAP.tif"),
+  file.path(plot_path, "Xenium_RL_RawCluster_UMAP.tif"),
   file.path(plot_path, "Xenium_RL_Subcluster_rmBG,Ep,PC_UMAP.tif"),
   file.path(plot_path, "Xenium_RL_SubclusterMarker_DotPlot.tif"),
   file.path(plot_path, "Xenium_RL_SubclusterMarker_DotPlot.pdf"),
@@ -668,32 +672,36 @@ if (!review_is_current) {
   stop("RL post-QC input or clusters changed after review; rerun --review-only.")
 }
 
-# User-approved 2026-10-17 for the 827183-cell, 20-cluster review: marker tables
-# and focused DotPlot, with tentative UMAP/marker assignments for sparse 18/19.
-# Clusters 5, 6, 10, and 12 retain their reviewed uncertainty; approval selects
-# existing names, with cluster 6 explicitly named BG Progenitors. No cell removal.
+# User-approved 2026-11-02 labels for the source-bound 906451-cell, 25-cluster
+# resolution-0.8 review. Cluster 12 uses the VZ-consistent "Maturing PCs" name;
+# cluster 9 uses the shared VZ/RL "BG" name. No cell removal.
 reviewed_label_maps <- list(
   "0.8" = c(
     "0" = "Differentiating GCs",
     "1" = "Mature UBCs",
-    "2" = "Differentiating GCs",
+    "2" = "Immature UBCs",
     "3" = "Immature UBCs",
-    "4" = "Migrating GCs",
-    "5" = "Immature UBCs",
-    "6" = "BG Progenitors",
+    "4" = "eCN",
+    "5" = "Migrating GCs",
+    "6" = "Immature UBCs",
     "7" = "Prolif GCPs",
-    "8" = "RL SVZ",
-    "9" = "Prolif GCPs",
-    "10" = "Differentiating GCs",
+    "8" = "Prolif GCPs",
+    "9" = "BG",
+    "10" = "Immature UBCs",
     "11" = "Mature GCs",
     "12" = "Maturing PCs",
     "13" = "Migrating GCs",
-    "14" = "Prolif GCPs",
+    "14" = "Mature GCs",
     "15" = "Prolif GCPs",
-    "16" = "Maturing GCPs",
+    "16" = "Prolif GCPs",
     "17" = "RL SVZ",
-    "18" = "Mature UBCs",
-    "19" = "Differentiating GCs"
+    "18" = "Prolif GCPs",
+    "19" = "eCN",
+    "20" = "RL VZ",
+    "21" = "Unresolved",
+    "22" = "Unresolved",
+    "23" = "Unresolved",
+    "24" = "Unresolved"
   )
 )
 new_labels <- reviewed_label_maps[[subcluster_resolution_label]]
@@ -755,10 +763,7 @@ write.csv(
   data.frame(
     cluster_id = names(new_labels),
     RL_subcluster = unname(new_labels),
-    annotation_confidence = ifelse(
-      names(new_labels) %in% c("5", "6", "10", "12", "18", "19"),
-      "approved_provisional", "marker_supported"
-    ),
+    annotation_confidence = "approved",
     source_column = cluster_column,
     review_resolution = subcluster_resolution_label,
     review_basis = label_approval$review_notes[match(names(new_labels), label_approval$cluster_id)],
@@ -786,11 +791,12 @@ active_rl_lineage <- intersect(rl_lineage_subclusters, active_rl_order)
 active_rl_other <- intersect(rl_other_subclusters, active_rl_order)
 production_rl_other_markers <- rl_other_markers[active_rl_other]
 production_rl_markers <- rl_production_marker_panel(active_rl_order)
+merged_rl_markers <- rl_merged_marker_panel(active_rl_order)
 
 # Validate the complete production marker panel before writing any refreshed
 # table or plot, preventing a missing targeted gene from leaving partial output.
 requested_rl_markers <- unique(c(
-  unlist(production_rl_markers, use.names = FALSE),
+  unlist(merged_rl_markers, use.names = FALSE),
   unlist(rl_compact_lineage_markers, use.names = FALSE),
   unlist(production_rl_other_markers, use.names = FALSE)
 ))
@@ -853,8 +859,10 @@ dev.off()
 
 message("Individual QC plots saved to: ", pdf_path)
 
-# 4. UMAP WITH CONSISTENT COLORS
-# Use the same centered white-box label style on both UMAPs.
+# 4. UMAPS WITH CONSISTENT COLORS
+# The annotated UMAP consolidates raw clusters that share an approved label.
+# A separate raw-cluster UMAP preserves the original 0.8 partition for direct
+# visual comparison; neither plot recomputes UMAP coordinates.
 umap_label_locations <- function(object) {
   locations <- as.data.frame(
     Embeddings(object, reduction = "umap_clean")[, 1:2, drop = FALSE]
@@ -870,22 +878,46 @@ umap_label_locations <- function(object) {
     )
 }
 
+# Keep every label readable without changing the stored UMAP coordinates,
+# cluster assignments, or reviewed identities. This matches the VZ UMAP label
+# treatment: collision-aware labels without visible connector lines.
+add_repelled_rl_umap_labels <- function(plot, label_locations, label_column,
+                                        size = 4, raw_clusters = FALSE) {
+  if (!label_column %in% colnames(label_locations)) {
+    stop("UMAP label column is missing: ", label_column)
+  }
+  label_locations$label_text <- as.character(label_locations[[label_column]])
+  plot +
+    ggrepel::geom_label_repel(
+      data = label_locations,
+      aes(
+        x = label_x,
+        y = label_y,
+        label = label_text
+      ),
+      inherit.aes = FALSE,
+      size = size,
+      fill = "white",
+      color = "black",
+      label.padding = grid::unit(if (raw_clusters) 0.12 else 0.15, "lines"),
+      label.r = grid::unit(if (raw_clusters) 0.10 else 0.12, "lines"),
+      linewidth = if (raw_clusters) 0.20 else 0.25,
+      box.padding = if (raw_clusters) 0.25 else 0.35,
+      point.padding = if (raw_clusters) 0.08 else 0.10,
+      max.overlaps = Inf,
+      segment.color = NA,
+      seed = config$runtime$random_seed
+    )
+}
+
 all_label_locations <- umap_label_locations(obj)
 p <- DimPlot(obj,
              reduction = "umap_clean",
              label = FALSE,
-             cols = rl_palette) + # Uses your defined palette
-  geom_label(
-    data = all_label_locations,
-    aes(x = label_x, y = label_y, label = RL_subcluster),
-    inherit.aes = FALSE,
-    size = 4,
-    fill = "white",
-    color = "black",
-    label.padding = grid::unit(0.15, "lines"),
-    label.r = grid::unit(0.12, "lines"),
-    linewidth = 0.25
-  ) +
+             cols = rl_palette) # Uses your defined palette
+p <- add_repelled_rl_umap_labels(
+  p, all_label_locations, "RL_subcluster"
+) +
   ggtitle("Xenium Merged RL Subclusters") +
   theme(legend.text = element_text(size = 8))
 
@@ -899,10 +931,43 @@ Cairo::CairoTIFF(
 print(p)
 grDevices::dev.off()
 
-# 4. UMAP focused on the reviewed RL/UBC/granule lineages. The legacy stable
+raw_label_locations <- as.data.frame(
+  Embeddings(obj, reduction = "umap_clean")[, 1:2, drop = FALSE]
+)
+colnames(raw_label_locations) <- c("x", "y")
+raw_label_locations$raw_cluster <- as.character(
+  obj[[cluster_column, drop = TRUE]]
+)
+raw_label_locations <- raw_label_locations %>%
+  group_by(raw_cluster) %>%
+  summarise(label_x = median(x), label_y = median(y), .groups = "drop")
+
+p_raw <- DimPlot(
+  obj,
+  reduction = "umap_clean",
+  group.by = cluster_column,
+  label = FALSE
+)
+p_raw <- add_repelled_rl_umap_labels(
+  p_raw, raw_label_locations, "raw_cluster", size = 3, raw_clusters = TRUE
+) +
+  ggtitle(paste0("RL raw clusters - resolution ", subcluster_resolution_label)) +
+  theme(legend.text = element_text(size = 8))
+
+Cairo::CairoTIFF(
+  filename = file.path(plot_path, "Xenium_RL_RawCluster_UMAP.tif"),
+  width = 12,
+  height = 9,
+  units = "in",
+  res = 600
+)
+print(p_raw)
+grDevices::dev.off()
+
+# UMAP focused on the reviewed RL/UBC/granule/eCN lineages. The legacy stable
 # filename is retained even though the reviewed off-lineage set is now broader.
 off_lineage_clusters <- c(
-  "BG", "BG Progenitors", "Maturing PCs", "eCN",
+  "BG", "BG Progenitors", "Maturing PCs",
   "GABA Progenitors", "Microglia", "Vascular"
 )
 clusters_to_remove <- intersect(
@@ -920,19 +985,11 @@ filtered_label_locations <- umap_label_locations(obj_subset)
 p2 <- DimPlot(obj_subset,
               reduction = "umap_clean",
               label = FALSE,
-              cols = rl_palette) +
-  geom_label(
-    data = filtered_label_locations,
-    aes(x = label_x, y = label_y, label = RL_subcluster),
-    inherit.aes = FALSE,
-    size = 4,
-    fill = "white",
-    color = "black",
-    label.padding = grid::unit(0.15, "lines"),
-    label.r = grid::unit(0.12, "lines"),
-    linewidth = 0.25
-  ) +
-  ggtitle("Xenium Merged RL Subclusters (Filtered)") +
+              cols = rl_palette)
+p2 <- add_repelled_rl_umap_labels(
+  p2, filtered_label_locations, "RL_subcluster"
+) +
+  ggtitle("Xenium RL lineage subclusters (BG and Maturing PCs excluded)") +
   theme(legend.text = element_text(size = 8))
 
 Cairo::CairoTIFF(
@@ -956,7 +1013,7 @@ Idents(obj) <- "RL_subcluster_rev"
 # 3. Create the Plot
 # Adding 'assay = "Xenium"' is the safest way to avoid multi-assay conflicts
 p1 <- workflow_dotplot(obj,
-              features = production_rl_markers,
+              features = merged_rl_markers,
               assay = "Xenium",
               cols = c("lightgrey", "red"),
               dot.scale = 6,
@@ -1042,7 +1099,7 @@ save_rl_split_dotplot <- function(plot, filename_stem) {
 p_rl_lineage <- build_rl_split_dotplot(
   rl_compact_lineage_markers,
   active_rl_lineage,
-  "RL Lineage Subclusters: Lineage and Granule-State Markers"
+  "RL Lineage Subclusters: RL, UBC, Granule, and eCN Markers"
 )
 save_rl_split_dotplot(
   p_rl_lineage,

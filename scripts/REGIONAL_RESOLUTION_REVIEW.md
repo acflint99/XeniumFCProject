@@ -8,10 +8,12 @@ The current resolution-0.8 selection and all production RDS files remain unchang
 ## Method and scope
 
 `xenium_regional_05c_resolution_stability.R` provides all three branches through
-`--region=VZ|RL|Residual`. It reads the resolutions recorded in the Stage-5 provenance:
-VZ full path 0.3/0.5/0.8/1.0, RL full path 0.3/0.5/0.8; zero-removal reuse can
-contain fewer resolutions. Missing recorded partitions are errors, not silently
-skipped. No new resolution is introduced by the diagnostic.
+`--region=VZ|RL|Residual`. VZ assesses 0.5/0.8/1.0 plus a diagnostic-only 1.2
+partition; RL assesses 0.3/0.5/0.8 plus a diagnostic-only 1.0 partition. The
+launchers reuse all saved Stage-5 partitions exactly and create only the requested
+extra partition from the saved SNN with its saved Louvain settings and seed. Neither
+extra partition is written into the production RDS. Missing saved partitions are
+errors, not silently skipped.
 
 Residual has a dedicated entry point, `xenium_residual_05c_resolution_stability.R`,
 which calls this same engine on the new `05_post_qc/rds/Xenium_Residual_postQC.rds`.
@@ -120,9 +122,9 @@ sbatch scripts/run_xenium_rl_05c_resolution_stability.slurm
 sbatch scripts/run_xenium_residual_05c_resolution_stability.slurm
 ```
 
-Low-confidence expected active runtimes: **VZ 4–20 hours**, **RL 2–12 hours**
-for five 80% repeats across the existing resolutions. With both jobs running
-concurrently, approximately **4–20 hours** total; sequentially **6–32 hours**.
+Low-confidence expected active runtimes: **VZ 5–26 hours**, **RL 3–16 hours**
+for five 80% repeats across four resolutions. With both jobs running concurrently,
+approximately **5–26 hours** total; sequentially **8–42 hours**.
 Queue wait is excluded. These replace the earlier preliminary conversation estimates.
 Requested limits are **36 hours VZ / 24 hours RL**, both on `medium` with 600 GB,
 matching the corresponding Stage-5 launchers. The current Cheaha documentation

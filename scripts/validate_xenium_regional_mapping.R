@@ -46,15 +46,22 @@ for (branch in branches) {
     stop(branch, " mapped outputs or manifest predate their label source or are empty; mapping needs review/regeneration.")
   }
   if (branch == "VZ") {
-    approved <- c("Patterning PCs", "BG", "Maturing PCs", "MLIs", "RG Progenitors", "Early-born PCs", "Late-born PCs", "eCN", "Pre-OPCs", "GABA Progenitors", "Cycling Glia", "iCN", "Astrocytes/Ependyma", "Cycling Glia", "RL VZ", "Maturing PCs", "Golgi Cells", "Differentiating GCs", "OPCs", "VZPs", "GABA Interneurons", "iCN", "Unresolved", "Patterning PCs", "Maturing PCs")
+    approved <- c(
+      "Early-born Purkinjes", "MLIs", "Radial Glia", "Bergmann Glia", "Astroglia",
+      "Immature Purkinjes", "Immature Neurons", "Late-born Purkinjes 1",
+      "Late-born Purkinjes 2", "GABA Progenitors", "Cycling Radial Glia", "iCN",
+      "Golgi Cells", "Maturing Purkinjes", "RL VZ", "Pre-OPCs", "Cycling Progenitors",
+      "VZPs", "OPCs", "Cycling Progenitors", "Ependymal Cells", "Mature UBCs",
+      "Cycling VZPs", "Immature Purkinjes", "Unresolved"
+    )
     labels <- read.csv(label_path, stringsAsFactors = FALSE)
     if (!all(c("cluster_id", "VZ_subcluster") %in% names(labels)) ||
         anyDuplicated(labels$cluster_id) || !setequal(as.character(labels$cluster_id), as.character(0:24))) {
       stop("VZ label manifest does not contain the approved 0-24 cluster map.")
     }
     if (!identical(as.character(labels$VZ_subcluster[match(as.character(0:24), as.character(labels$cluster_id))]), approved) ||
-        sum(counts) != 1447477L) {
-      stop("VZ mapping does not match the approved VZ labels/cell total (cluster 17 = Differentiating GCs).")
+        sum(counts) != 1426298L) {
+      stop("VZ mapping does not match the approved resolution-1 VZ labels/cell total.")
     }
   }
   cat("PASS | ", branch, " | samples=", length(sample_ids), "/", length(sample_ids),

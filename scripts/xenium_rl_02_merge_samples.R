@@ -79,7 +79,7 @@ merge_manifest <- data.frame(
   PCW = character(length(sample_ids)),
   stringsAsFactors = FALSE
 )
-merged_obj <- NULL
+prepared_objects <- vector("list", length(sample_ids))
 
 for (i in seq_along(sample_ids)) {
   sample_id <- sample_ids[[i]]
@@ -132,19 +132,20 @@ for (i in seq_along(sample_ids)) {
   )
   merge_manifest$PCW[[i]] <- pcw_values[[1]]
 
-  if (is.null(merged_obj)) {
-    merged_obj <- obj
-  } else {
-    merged_obj <- merge(
-      x = merged_obj,
-      y = obj,
-      project = "Xenium_RL_Refinement"
-    )
-  }
+  prepared_objects[[i]] <- obj
   rm(obj)
   gc()
 }
 
+message("Prepared all ", length(sample_ids), " RL subsets; merging once.")
+merged_obj <- merge(
+  x = prepared_objects[[1L]],
+  y = prepared_objects[-1L],
+  project = "Xenium_RL_Refinement"
+)
+rm(prepared_objects)
+gc()
+message("Validating merged RL object.")
 if (anyDuplicated(colnames(merged_obj))) stop("Merged RL object contains duplicate cell names.")
 if (ncol(merged_obj) != sum(merge_manifest$cells)) {
   stop("Merged RL cell count does not equal the sum of per-sample cell counts.")
@@ -156,6 +157,7 @@ Idents(merged_obj) <- "regional_consensus_label"
 
 dir.create(merged_rds_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(merged_table_dir, recursive = TRUE, showWarnings = FALSE)
+message("Writing merged RL object.")
 saveRDS(merged_obj, output_path, compress = FALSE)
 write.csv(merge_manifest, manifest_path, row.names = FALSE)
 message("Saved complete ", length(sample_ids), "-sample RL merge: ", output_path)

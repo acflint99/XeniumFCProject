@@ -20,13 +20,13 @@ export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
 driver_options=()
-subcluster_resolution="${VZ_SUBCLUSTER_RESOLUTION:-0.8}"
+subcluster_resolution="${VZ_SUBCLUSTER_RESOLUTION:-1.0}"
 case "${subcluster_resolution}" in
-  0.3|0.5|0.8)
+  0.5|0.8|1.0)
     driver_options+=("--resolution=${subcluster_resolution}")
     ;;
   *)
-    echo "VZ_SUBCLUSTER_RESOLUTION must be 0.3, 0.5, or 0.8." >&2
+    echo "VZ_SUBCLUSTER_RESOLUTION must be 0.5, 0.8, or 1.0." >&2
     exit 2
     ;;
 esac

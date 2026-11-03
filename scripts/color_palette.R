@@ -18,7 +18,7 @@ cluster_colors <- c(
   VZ          = "#FF00D4",  # cool neon pink
   Glia        = "#8A2BE2",  # electric violet; matches BG
   OPC         = "#FFD700",  # neon yellow
-  Meninges    = "#9370DB",  # medium purple
+  Meninges    = "#C9B6E4",  # pastel purple
   Vascular    = "#FF1A1A",  # harmonized vascular cells across references
   Immune      = "#E066FF",   # neon lavender
   eCN         = "#FF4500",  # approved new broad identity
@@ -150,13 +150,19 @@ standardize_broad_dotplot <- function(plot, label_order = celltype_order) {
 }
 
 # Reference DotPlots show only biological labels represented in the reference
-# object. Retired state/uncertainty labels are omitted from the identity axis,
-# but their marker panels may still be displayed as contrast features.
+# object. Retired state/uncertainty labels are omitted from the identity axis.
 reference_dotplot_identities <- function(labels) {
   observed <- unique(as.character(labels))
   observed <- observed[!is.na(observed) & nzchar(observed)]
   setdiff(intersect(celltype_order, observed),
           c("Cycling Cells", "Unresolved", "Unknown"))
+}
+
+# Reference DotPlots omit the Cycling Cells facet as well as the corresponding
+# identity axis label; other configured markers remain available as contrast
+# features even when their reference identity is absent.
+reference_broad_markers <- function() {
+  markers[names(markers) != "Cycling Cells"]
 }
 
 # Consensus reports precede corrected-broad-label application. They retain the
@@ -168,8 +174,8 @@ precorrected_broad_markers <- function() {
 
 markers <- list(
   "RL" = c("MKI67", "LTBP1", "OTX2"),
-  "UBC" = c("EOMES", "CBLN1", "GRIA2", "TRPC3"),
-  "Granule" = c("ATOH1", "PAX6", "NEUROD1", "RELN"),
+  "UBC" = c("EOMES"),
+  "Granule" = c("ATOH1", "PAX6", "RELN"),
   "eCN" = c("SLC17A6", "MEIS2"),
   "VZ" = c("PRDM13", "ASCL1"),
   "Purkinje" = c("FOXP2", "CALB1", "DAB1"),
@@ -239,15 +245,24 @@ vz_markers <- list(
 # Current approved VZ labels only. Legacy shared colors remain available for
 # other branches; no cell identities or biological routing are changed here.
 vz_subcluster_order <- c(
+  # Resolution-1 VZ taxonomy: developmental display order.
   "VZPs",
+  "Cycling VZPs", "Immature Neurons",
+  "Early-born Purkinjes", "Immature Purkinjes",
+  "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes",
+  "GABA Progenitors", "MLIs", "Golgi Cells", "iCN",
+  "Radial Glia", "Cycling Radial Glia", "Bergmann Glia", "Astroglia",
+  "Ependymal Cells", "Pre-OPCs", "OPCs", "RL VZ", "Mature UBCs",
+  "Cycling Progenitors", "Unresolved",
+  # Legacy resolution-0.8 taxonomy retained for compatibility with prior runs.
   "Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs",
-  "GABA Progenitors", "Golgi Cells", "MLIs", "GABA Interneurons", "iCN",
+  "GABA Interneurons",
   "RG Progenitors", "Cycling Glia", "BG", "Astrocytes/Ependyma",
-  "Pre-OPCs", "OPCs", "RL VZ", "Differentiating GCs", "eCN", "Unresolved"
+  "Differentiating GCs", "eCN"
 )
 
 # Unresolved cells remain visible in global/Other plots without a forced lineage.
-vz_other_subclusters <- c("RL VZ", "Differentiating GCs", "eCN", "Unresolved")
+vz_other_subclusters <- c("RL VZ", "Differentiating GCs", "eCN", "Mature UBCs", "Unresolved")
 vz_lineage_subclusters <- setdiff(vz_subcluster_order, vz_other_subclusters)
 vz_dotplot_lineage_subclusters <- vz_lineage_subclusters
 vz_dotplot_other_subclusters <- vz_other_subclusters
@@ -257,19 +272,24 @@ vz_dotplot_other_subclusters <- vz_other_subclusters
 vz_compact_lineage_markers <- list(
   "VZ" = c("PRDM13", "ASCL1"),
   "Purkinje" = c(
-    "DAB1", "FOXP1", "FOXP4", "EBF2", "EBF1", "EPHA4"
+    "PTGER3", "ITPR1", "FOXP4", "DAB1", "EBF2", "NDNF", "EBF1",
+    "EN1", "PCDH10", "EPHA4", "CALB1", "NXPH4", "NELL1",
+    "VSTM2L", "COL5A1", "CNTNAP4", "NDRG1", "KCNC3", "NEFL",
+    "BCL11A", "NPTX2", "RFTN1", "RORB"
   ),
   "GABA" = c(
-    "TFAP2B", "NXPH2", "SLC6A5", "GRIK3", "SP9", "SOX14", "DMBX1"
+    "NEUROG2", "NHLH2", "PAX2", "TFAP2B", "GRIK3", "LRRTM1",
+    "NXPH2", "CDH22"
   ),
   "Glia" = c(
-    "SOX2", "TOP2A", "TNC", "AQP4", "FOXJ1"
+    "SOX2", "SLC1A3", "TNC", "TOP2A", "AQP4", "FOXJ1"
   ),
   "OPCs" = c("EGFR", "OLIG1", "OLIG2", "PDGFRA")
 )
 vz_other_markers <- list(
   "RL VZ" = c("CALCB", "OTX2", "RSPO3"),
-  "Granule" = c("NEUROD1", "CBLN1", "RELN"),
+  "Granule" = c("ATOH1", "SFRP1", "CXCR4"),
+  "UBC" = c("CBLN1", "RELN", "TRH"),
   "eCN" = c("MEIS2", "SLC17A6")
 )
 vz_all_compact_markers <- c(vz_compact_lineage_markers, vz_other_markers)
@@ -277,12 +297,20 @@ vz_all_compact_markers <- c(vz_compact_lineage_markers, vz_other_markers)
 # Keep only panels represented by observed identities in each merged/sample
 # plot. Never drop cells or metadata when hiding an unused display panel.
 vz_dotplot_group_identities <- list(
-  "VZ" = "VZPs",
-  "Purkinje" = c("Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs"),
+  "VZ" = c("VZPs", "Cycling VZPs"),
+  "Purkinje" = c(
+    "Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs",
+    "Early-born Purkinjes", "Immature Purkinjes", "Late-born Purkinjes 1",
+    "Late-born Purkinjes 2", "Maturing Purkinjes"
+  ),
   "GABA" = c("GABA Progenitors", "Golgi Cells", "MLIs", "GABA Interneurons", "iCN"),
-  "Glia" = c("RG Progenitors", "Cycling Glia", "BG", "Astrocytes/Ependyma"),
+  "Glia" = c(
+    "RG Progenitors", "Cycling Glia", "BG", "Astrocytes/Ependyma",
+    "Radial Glia", "Cycling Radial Glia", "Bergmann Glia", "Astroglia",
+    "Ependymal Cells"
+  ),
   "OPCs" = c("Pre-OPCs", "OPCs"), "RL VZ" = "RL VZ",
-  "Granule" = "Differentiating GCs", "eCN" = "eCN"
+  "Granule" = "Differentiating GCs", "UBC" = "Mature UBCs", "eCN" = "eCN"
 )
 active_vz_dotplot_markers <- function(identities, scope = c("all", "lineage", "other")) {
   scope <- match.arg(scope)
@@ -311,18 +339,21 @@ validate_compact_marker_panel <- function(
 }
 validate_compact_marker_panel(
   vz_compact_lineage_markers, c("VZ", "Purkinje", "GABA", "Glia", "OPCs"),
-  "VZ compact lineage panel", 2L, 10L
+  "VZ compact lineage panel", 2L, 24L
 )
 validate_compact_marker_panel(
-  vz_other_markers, c("RL VZ", "Granule", "eCN"), "VZ Other panel", 2L, 5L
+  vz_other_markers, c("RL VZ", "Granule", "UBC", "eCN"), "VZ Other panel", 2L, 5L
 )
 validate_compact_marker_panel(
   vz_all_compact_markers, names(vz_dotplot_group_identities),
-  "VZ all-subcluster compact panel", 2L, 10L
+  "VZ all-subcluster compact panel", 2L, 24L
 )
 if (!setequal(c(vz_lineage_subclusters, vz_other_subclusters), vz_subcluster_order) ||
     !setequal(c(vz_dotplot_lineage_subclusters, vz_dotplot_other_subclusters), vz_subcluster_order)) {
   stop("VZ plotting partitions do not cover the approved VZ taxonomy.")
+}
+if (anyDuplicated(vz_subcluster_order)) {
+  stop("VZ subcluster display order contains duplicated labels.")
 }
 
 # 2. Define the Master Palette
@@ -331,6 +362,12 @@ vz_palette <- c(
   # --- VZ progenitors: cool pinks; Purkinje cells: blues and purple ---
   "VZPs"                = "#FF00D4", # Cool neon pink, matching broad VZ
   "Cycling VZPs"        = "#B000A8", # Deeper purple-magenta
+  "Early-born Purkinjes" = "#CC66FF",
+  "Immature Purkinjes"  = "#4169E1",
+  "Late-born Purkinjes 1" = "#00BFFF",
+  "Late-born Purkinjes 2" = "#8E44AD",
+  "Maturing Purkinjes"  = "#0047AB",
+  "Immature Neurons"    = "#FF66B2",
   "Maturing PCs"        = "#1E90FF", # Vivid blue
   "Early-born PCs"      = "#CC66FF", # Existing purple retained
   "Late-born PCs"       = "#00BFFF", # Sky blue; swapped with proposed Golgi color
@@ -348,15 +385,22 @@ vz_palette <- c(
   "Cycling Glia"       = "#6868FF", # Blue-violet, distinct from Early-born PC purple
   "BG"                 = "#8A2BE2", # Electric violet
   "Astrocytes/Ependyma"         = "#E6B3FF", # Light lavender endpoint
+  "Radial Glia"        = "#7FBFFF",
+  "Cycling Radial Glia" = "#6868FF",
+  "Bergmann Glia"      = "#8A2BE2",
+  "Astroglia"          = "#D8BFD8",
+  "Ependymal Cells"    = "#E6B3FF",
   
   # --- OPC, RL/granule, and off-lineage populations ---
   "Pre-OPCs"           = "#C99700", # Dark mustard within the OPC gradient
   "OPCs"               = "#FFD700", # Gold/Neon Yellow
   "RL VZ"              = "#FFB3D9", # Light pink; contrasts with raspberry RL SVZ
   "Immature UBCs"      = "#FFC48C", # Pastel peach; shared with RL palette
+  "Mature UBCs"        = "#FF8C69",
   "Differentiating GCs" = "#32CD32", # Shared with the RL granule palette
   "Neuroblasts"         = "#FF66B2", # Working neuronal-state label; lineage unresolved
   "Cycling Cells" = "#FFFF00",
+  "Cycling Progenitors" = "#FFFF00",
   "eCN"                = "#FF4500", # Orange Red (Moved from UBC)
   "Unresolved"         = "#808080", # Retained without a forced lineage
   "Immune"             = "#E066FF",
@@ -385,15 +429,16 @@ bg_color <- alpha("gray20", 0.3)
 
 ####RL subcluster label colors & order####
 rl_subcluster_order <- c(
-  "RL SVZ", "Immature UBCs", "Mature UBCs",
+  "RL VZ", "RL SVZ", "Immature UBCs", "Mature UBCs",
   "Prolif GCPs", "Maturing GCPs",
   "Differentiating GCs", "Migrating GCs", "Mature GCs",
-  "BG Progenitors", "Maturing PCs",
-  "eCN", "GABA Progenitors", "Microglia", "Vascular"
+  "eCN", "BG", "Maturing PCs",
+  "GABA Progenitors", "Microglia", "Vascular", "Unresolved"
 )
 
 rl_palette <- c(
   # --- Rhombic lip: raspberry and pastel pinks ---
+  "RL VZ"              = "#FFB3D9", # Matches the reviewed VZ RL VZ label
   "RL SVZ"             = "#E00065", # Raspberry pink; matches broad RL
   
   # --- Granule lineage: yellow-green through emerald ---
@@ -407,8 +452,7 @@ rl_palette <- c(
   "Mature UBCs"        = "#FF7F00", # Vivid orange
   
   #"RG Progenitors"     = "#7FBFFF", # Light Blue
-  "BG"         = "#8A2BE2", # Electric violet
-  "BG Progenitors" = "#8A2BE2", # Approved RL progenitor label; retain BG legacy color
+  "BG"         = "#8A2BE2", # Electric violet; matches the reviewed VZ BG label
   "Maturing PCs" = "#1E90FF",
 
   # --- Reviewed off-lineage populations retained for provenance ---
@@ -416,7 +460,8 @@ rl_palette <- c(
   "GABA Progenitors" = "#00FFD5",
   "Immune" = "#E066FF",
   "Microglia" = "#E066FF", # Legacy stored-label alias
-  "Vascular" = "#FF1A1A"
+  "Vascular" = "#FF1A1A",
+  "Unresolved" = "#808080"
 
 )
 rl_palette["NA"] <- alpha("gray20", 0.3)
@@ -446,34 +491,50 @@ rl_markers <- list(
 )
 
 rl_lineage_subclusters <- c(
-  "RL SVZ", "Immature UBCs", "Mature UBCs",
+  "RL VZ", "RL SVZ", "Immature UBCs", "Mature UBCs",
   "Prolif GCPs", "Maturing GCPs", "Differentiating GCs",
-  "Migrating GCs", "Mature GCs"
+  "Migrating GCs", "Mature GCs", "eCN"
 )
 rl_other_subclusters <- c(
-  "BG Progenitors", "Maturing PCs", "eCN", "GABA Progenitors", "Microglia", "Vascular"
+  "BG", "Maturing PCs", "GABA Progenitors", "Microglia", "Vascular",
+  "Unresolved"
 )
 
 rl_compact_lineage_markers <- list(
-  "RL" = c("MKI67", "RSPO3", "OTX2"),
-  "UBC" = c("EOMES", "CACNA2D1", "TRPC3"),
+  # Focused marker sets nested under the four broad lineage headers used in
+  # the merged and sample DotPlots. Granule markers prioritize state-specific
+  # signal without redundantly filling the panel with broad neuronal genes.
+  "RL" = c("CALCB", "SULF1", "TPBG", "HEY1", "TNC", "FREM1"),
+  "UBC" = c(
+    "EOMES", "CACNA2D1",             # immature / early UBC state
+    "FAT2", "LGR4"                    # mature-UBC cluster-enriched markers
+  ),
   "Granule" = c(
-    "SFRP1", "HEY1", "NTF3", "CNTN2", "GAP43", "GABRA6"
-  )
+    "ATOH1", "MYCN",                  # Prolif GCPs
+    "SFRP1", "NTF3",                  # differentiating / transitional GCs
+    "CNTN2",                           # Migrating GCs
+    "GABRA6"                           # Mature GCs
+  ),
+  # Keep the eCN panel restricted to its two informative production markers.
+  # NEFL and TBR1 are deliberately omitted from this display panel.
+  "eCN" = c("MEIS2", "SLC17A6")
 )
 
 rl_other_markers <- list(
-  "BG Progenitors" = c("SLC1A3", "SOX2", "BCAN"),
+  "BG" = c("SLC1A3", "SOX2", "BCAN"),
   "Maturing PCs" = c("CALB1", "FOXP4", "DAB1"),
-  "eCN" = c("SLC17A6", "MEIS2", "NTNG2"),
   "GABA Progenitors" = c("PAX2", "GAD1", "GAD2"),
   "Microglia" = c("P2RY12", "SLCO2B1", "OLFML3"),
-  "Vascular" = c("CLDN5", "PECAM1")
+  "Vascular" = c("CLDN5", "PECAM1"),
+  # Descriptive markers only: this retained category is intentionally not
+  # assigned a lineage-specific interpretation.
+  "Unresolved" = c("GRIA2", "NNAT")
 )
 
 validate_compact_marker_panel(
-  rl_compact_lineage_markers, c("RL", "UBC", "Granule"),
-  "RL compact lineage panel", 3L, 6L
+  rl_compact_lineage_markers,
+  c("RL", "UBC", "Granule", "eCN"),
+  "RL compact lineage panel", 2L, 12L
 )
 validate_compact_marker_panel(
   rl_other_markers, rl_other_subclusters,
@@ -491,17 +552,34 @@ rl_production_marker_panel <- function(identities) {
       any(!identities %in% rl_subcluster_order)) {
     stop("RL production marker panel requires nonblank registered identities.")
   }
-  broad_sets <- list(
-    RL = rl_markers$RL, UBC = rl_markers$UBC,
-    Granule = rl_compact_lineage_markers$Granule
+  lineage_marker_identities <- list(
+    "RL" = c("RL VZ", "RL SVZ"),
+    "UBC" = c("Immature UBCs", "Mature UBCs"),
+    "Granule" = c(
+      "Prolif GCPs", "Maturing GCPs", "Differentiating GCs",
+      "Migrating GCs", "Mature GCs"
+    ),
+    "eCN" = "eCN"
   )
-  broad_present <- c(
-    RL = "RL SVZ" %in% identities,
-    UBC = any(c("Immature UBCs", "Mature UBCs") %in% identities),
-    Granule = any(c("Prolif GCPs", "Maturing GCPs", "Differentiating GCs",
-                    "Migrating GCs", "Mature GCs") %in% identities)
+  active_lineage_panels <- vapply(
+    lineage_marker_identities,
+    function(required_identities) any(required_identities %in% identities),
+    logical(1)
   )
-  c(broad_sets[broad_present], rl_other_markers[intersect(rl_other_subclusters, identities)])
+  rl_compact_lineage_markers[active_lineage_panels]
+}
+
+# The merged RL DotPlot additionally shows only the user-requested Other
+# categories. Per-sample production DotPlots remain lineage-focused.
+rl_merged_marker_panel <- function(identities) {
+  lineage_panels <- rl_production_marker_panel(identities)
+  merged_other_identities <- c("BG", "Maturing PCs", "Unresolved")
+  active_other <- intersect(merged_other_identities, identities)
+  if (!length(active_other)) return(lineage_panels)
+  c(
+    lineage_panels,
+    list(Other = unname(unlist(rl_other_markers[active_other], use.names = FALSE)))
+  )
 }
 
 # Residual-only identities that are not present in the reviewed VZ or RL maps.
@@ -520,14 +598,17 @@ subcluster_palette <- c(vz_palette, rl_palette, residual_palette, cluster_colors
 subcluster_palette <- subcluster_palette[!duplicated(names(subcluster_palette))]
 
 master_subcluster_order <- c(
-  "VZPs", "Neuroblasts", "Cycling VZPs",
+  "VZPs", "Cycling VZPs", "Immature Neurons", "Neuroblasts",
+  "Early-born Purkinjes", "Immature Purkinjes", "Late-born Purkinjes 1",
+  "Late-born Purkinjes 2", "Maturing Purkinjes",
   "Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs",
-  "GABA Progenitors", "GABA Interneurons", "Golgi Cells", "MLIs", "iCN",
+  "GABA Progenitors", "MLIs", "Golgi Cells", "GABA Interneurons", "iCN",
   "RG Progenitors", "Cycling Glia", "BG", "BG Progenitors", "Astrocytes/Ependyma",
+  "Radial Glia", "Cycling Radial Glia", "Bergmann Glia", "Astroglia", "Ependymal Cells",
   "Pre-OPCs", "OPCs",
   "RL VZ", "RL SVZ", "Immature UBCs", "Mature UBCs", "eCN",
   "Prolif GCPs", "Maturing GCPs",
   "Differentiating GCs", "Migrating GCs", "Mature GCs",
-  "Cycling Cells", "Pericytes", "Meninges", "Microglia", "Vascular",
+  "Cycling Cells", "Cycling Progenitors", "Pericytes", "Meninges", "Microglia", "Vascular",
   "Immune", "Unresolved", "Unknown"
 )

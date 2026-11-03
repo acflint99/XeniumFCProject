@@ -30,5 +30,16 @@ driver_options=()
 if [[ "${RL_POST_QC_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi
+case "${RL_POST_QC_MODE:-full}" in
+  full)
+    ;;
+  refresh-plots)
+    driver_options+=(--plots-only)
+    ;;
+  *)
+    echo "RL_POST_QC_MODE must be 'full' or 'refresh-plots'." >&2
+    exit 2
+    ;;
+esac
 
 Rscript --max-ppsize=500000 scripts/xenium_rl_05_reintegrate_post_qc.R "${driver_options[@]}"

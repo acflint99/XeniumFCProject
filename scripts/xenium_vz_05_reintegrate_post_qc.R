@@ -7,6 +7,7 @@ suppressPackageStartupMessages(library(here))
 source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "consensus_labels.R"))
 source(here("scripts", "R", "xenium_vz_rl_qc_routing.R"))
+source(here("scripts", "R", "umap_label_helpers.R"))
 
 config <- load_pipeline_config()
 sample_ids <- load_sample_manifest(config)$sample_id
@@ -38,7 +39,7 @@ postcluster_checkpoint_path <- file.path(
   rds_dir, "Xenium_VZ_postQC_postcluster_checkpoint.rds"
 )
 provenance_path <- file.path(table_dir, "Xenium_VZ_postQC_manifest.csv")
-full_res_list <- c(0.3, 0.5, 0.8, 1)
+full_res_list <- c(0.5, 0.8, 1)
 reuse_res_list <- c(0.5, 0.8, 1)
 post_qc_dimensions <- suppressWarnings(as.integer(
   config$regional_subsets$post_qc_dimensions_observed
@@ -74,6 +75,31 @@ review <- if (file.exists(review_path)) {
 } else NULL
 removal_inspection <- inspect_regional_qc_manifest(removal_manifest, sample_ids)
 removal_ready <- isTRUE(removal_inspection$valid)
+cell_exclusion_file <- character()
+cell_exclusions <- NULL
+if (!is.null(removal_manifest) && "cell_exclusion_path" %in% names(removal_manifest)) {
+  cell_exclusion_file <- unique(as.character(removal_manifest$cell_exclusion_path))
+  if (length(cell_exclusion_file) != 1L || is.na(cell_exclusion_file) ||
+      !nzchar(cell_exclusion_file) || !file.exists(cell_exclusion_file)) {
+    stop("Combined VZ cell-exclusion file is missing or inconsistent.")
+  }
+  expected_md5 <- unique(as.character(removal_manifest$cell_exclusion_md5))
+  if (length(expected_md5) != 1L || is.na(expected_md5) ||
+      !identical(expected_md5, unname(tools::md5sum(cell_exclusion_file)))) {
+    stop("Combined VZ cell-exclusion checksum does not match the removal manifest.")
+  }
+  cell_exclusions <- read.csv(cell_exclusion_file, stringsAsFactors = FALSE)
+  if (!all(c("cell_id", "sample_id") %in% names(cell_exclusions)) ||
+      !nrow(cell_exclusions) || anyDuplicated(cell_exclusions$cell_id) ||
+      anyNA(cell_exclusions$cell_id) || any(!nzchar(cell_exclusions$cell_id)) ||
+      anyNA(cell_exclusions$sample_id) || any(!cell_exclusions$sample_id %in% sample_ids)) {
+    stop("Invalid combined VZ cell-exclusion table.")
+  }
+  counts <- table(factor(cell_exclusions$sample_id, levels = sample_ids))
+  if (!identical(as.numeric(counts), as.numeric(removal_manifest$removed_cells))) {
+    stop("Combined cell-exclusion counts do not match per-sample removals.")
+  }
+}
 review_ready <- !is.null(review) &&
   all(required_review_columns %in% names(review)) &&
   nrow(review) == 1L &&
@@ -111,7 +137,7 @@ if (dry_run) {
   if (resume_checkpoint) {
     compact_dry_run(
       "VZ post-QC checkpoint resume",
-      inputs = c(resume_checkpoint_path, merged_path, review_path, removal_path),
+      inputs = c(resume_checkpoint_path, merged_path, review_path, removal_path, cell_exclusion_file),
       outputs = final_outputs,
       checks = c(
         review_manifest = review_ready,
@@ -127,7 +153,7 @@ if (dry_run) {
     } else {
       "VZ post-QC reintegration"
     },
-    inputs = c(merged_path, review_path, removal_path),
+    inputs = c(merged_path, review_path, removal_path, cell_exclusion_file),
     outputs = expected_outputs,
     checks = c(
       review_manifest = review_ready,
@@ -313,7 +339,19 @@ if (resume_checkpoint) {
         paste(unknown_clusters, collapse = ", ")
       )
     }
-    obj <- subset(obj, idents = clusters_to_remove, invert = TRUE)
+    if (is.null(cell_exclusions)) {
+      obj <- subset(obj, idents = clusters_to_remove, invert = TRUE)
+    }
+  }
+  if (!is.null(cell_exclusions)) {
+    removed_ids <- as.character(cell_exclusions$cell_id)
+    idx <- match(removed_ids, colnames(obj))
+    base_ids <- colnames(obj)[as.character(Idents(obj)) %in% clusters_to_remove]
+    if (anyNA(idx) || !all(base_ids %in% removed_ids) ||
+        !identical(as.character(obj$orig.ident[idx]), as.character(cell_exclusions$sample_id))) {
+      stop("Combined VZ exclusions do not match the merged cells, samples, or original QC removals.")
+    }
+    obj <- subset(obj, cells = colnames(obj)[!colnames(obj) %in% removed_ids])
   }
   removed_cells <- cells_before_qc - ncol(obj)
   if (removed_cells != expected_removed_cells) {
@@ -540,15 +578,17 @@ p1 <- DimPlot(obj,
               reduction = "umap_clean",
               group.by = "regional_consensus_label_pooled",
               cols = pooled_regional_colors,
-              label = TRUE,
-              label.size = 5,
-              label.box = TRUE,
+              label = FALSE,
               raster = TRUE,
               pt.size = 0.6,
               alpha = 0.8) +
   ggtitle("Refined VZ UMAP - Pooled input labels") +
   theme_classic() +
   theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+p1 <- add_nonoverlapping_umap_labels(
+  p1, obj, "regional_consensus_label_pooled", "umap_clean",
+  seed = config$runtime$random_seed, size = 5
+)
 
 Cairo::CairoTIFF(
   filename = file.path(plot_path, paste0("Xenium_VZ_PostQC_OrigCluster_UMAP.tif")),
@@ -619,7 +659,7 @@ write.csv(
     umap_neighbors = umap_neighbors,
     neighbor_k = neighbor_k,
     resolutions = paste(res_list, collapse = "|"),
-    preferred_stage6_resolution = 0.5,
+    preferred_stage6_resolution = 1.0,
     reused_reductions = if (length(reused_reductions)) {
       paste(reused_reductions, collapse = "|")
     } else {

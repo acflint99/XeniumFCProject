@@ -20,6 +20,15 @@ export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 driver_options=()
+marker_resolution="${VZ_MARKER_EVIDENCE_RESOLUTION:-1.0}"
+case "${marker_resolution}" in
+  0.5|0.8|1.0) driver_options+=("--resolution=${marker_resolution}") ;;
+  *)
+    echo "VZ_MARKER_EVIDENCE_RESOLUTION must be 0.5, 0.8, or 1.0." >&2
+    exit 2
+    ;;
+esac
 if [[ "${VZ_MARKER_EVIDENCE_OVERWRITE:-false}" == "true" ]]; then driver_options+=(--overwrite); fi
-Rscript --max-ppsize=500000 scripts/xenium_vz_06a_build_replicate_marker_evidence.R --dry-run || exit 2
+Rscript --max-ppsize=500000 scripts/xenium_vz_06a_build_replicate_marker_evidence.R \
+  "--resolution=${marker_resolution}" --dry-run || exit 2
 Rscript --max-ppsize=500000 scripts/xenium_vz_06a_build_replicate_marker_evidence.R "${driver_options[@]}"

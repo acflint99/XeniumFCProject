@@ -1,8 +1,8 @@
-# RL resolutions 0.5, 0.6, 0.7 and 0.8
+# RL resolutions 0.3, 0.5, 0.8 and 1.0
 
 `xenium_rl_05d_compare_resolutions.R` compares full-data partitions after Stage 5
 without changing production objects, labels, QC, integration, neighbors or UMAP.
-It preserves the saved 0.5 and 0.8 assignments and computes only 0.6 and 0.7 on
+It preserves the saved 0.3, 0.5 and 0.8 assignments and computes only 1.0 on
 the same `Xenium_snn` graph. Saved Louvain settings, including its original
 clustering seed, are read from the production object's Seurat command record.
 This seed can differ from the configured marker-test seed; both are recorded.
@@ -43,13 +43,15 @@ UMAP coordinates and saved clustering parameters. Required target clusters
 1/3/5/6/8/17 must be present in the 0.8 anchor; otherwise the review stops rather
 than silently analyzing different populations.
 
-Expected HPC runtime is **2–8 hours** for this single pooled job, excluding queue
-wait (low confidence). Basis: RL pilot repeats required 40–46 minutes for rebuilding
-an 80% graph and three partitions; this comparison reuses the full saved graph,
-computes two partitions, then runs four marker/DotPlot reviews. Earlier RL Stage-6
-combined review completed in 12m12s with 80.32 GiB MaxRSS, but evidence reuse was
-not confirmed. The launcher retains the established RL sensitivity allocation of
-**12 hours, one CPU, 256 GB, short partition**, with sequential execution.
+Expected HPC runtime is **2–7 hours** for this single pooled job, excluding queue
+wait (low confidence). The 1.0 partition is the only new clustering operation;
+the dominant work is four marker/DotPlot reviews. Before marker testing, the saved
+graph and unused object data are released and the marker object is slimmed. The
+launcher requests **two CPUs and 256 GB on short** and uses at most two forked marker
+workers after slimming. This preserves marker settings and results; it is expected
+to reduce marker wall-clock time, but the first job's `Elapsed` and `MaxRSS` should
+be used to refine that estimate. Earlier RL Stage-6 combined review completed in
+12m12s with 80.32 GiB MaxRSS, but reuse comparability was not confirmed.
 No package installation or renv restore runs inside the job. If dependencies are
 missing, review `renv::status()` and perform an explicit project-environment setup;
 snapshot only after reviewing and approving actual environment changes.
@@ -65,7 +67,7 @@ sacct -j <JOB_ID> --format=JobID,Elapsed,State,MaxRSS,ReqMem,AllocCPUS,ExitCode
 Default directory:
 
 ```text
-/home/acflint/R/Projects/XeniumFCProject/outputs/xenium/rl/05_post_qc/diagnostics/resolution_comparison_05_06_07_08/review1/
+/home/acflint/R/Projects/XeniumFCProject/outputs/xenium/rl/05_post_qc/diagnostics/resolution_comparison_03_05_08_10/review1/
 ```
 
 - `clustree.pdf`: full-data membership relationships across the four resolutions.
@@ -73,13 +75,14 @@ Default directory:
 - `res<resolution>_cluster6_UMAP.pdf`: only original cluster-6 cells highlighted by
   their destination partition; caption says **identity unresolved**.
 - `res<resolution>_top50_markers.csv`: descriptive positive-marker rankings.
-- `res<resolution>_focused_markers.pdf` and `.tif`: established focused panels,
-  including RL VZ, RL SVZ/UBC, glia and competing lineages.
+- `res<resolution>_focused_markers.pdf`: established focused panels, including RL
+  VZ, RL SVZ/UBC, glia and competing lineages. Set
+  `RL_RESOLUTION_COMPARE_TIFF=true` only when duplicate TIFFs are needed.
 - `res<resolution>_marker_availability.csv`: genes absent from the targeted panel.
 - `res<resolution>_marker_status.csv`: marker counts and explicit not-testable
   status for clusters with fewer than three cells. These cells are never removed.
 - `production0.8_transitions.csv`: exact cell-count transitions from every current
-  0.8 cluster into 0.5, 0.6 and 0.7, with source-retention and destination-composition
+  0.8 cluster into 0.3, 0.5 and 1.0, with source-retention and destination-composition
   fractions. These quantify mergers without inferring identities.
 - `focus_population_transitions.csv`: the same comparisons restricted to current
   clusters 1/3/5 (UBC review), 6 (unresolved), and 8/17 (RL SVZ review).
@@ -115,8 +118,9 @@ deterministic clustering on 100 artificial cells; no project analysis object is 
 Shell syntax takes under 5 seconds per file; the launcher audit under one minute.
 
 ```bash
-Rscript --max-ppsize=500000 -e 'for (f in c("scripts/R/regional_resolution_comparison.R", "scripts/xenium_rl_05d_compare_resolutions.R", "scripts/test_regional_resolution_comparison.R")) parse(f)'
+Rscript --max-ppsize=500000 -e 'for (f in c("scripts/R/regional_resolution_comparison.R", "scripts/R/rl_resolution_efficiency.R", "scripts/xenium_rl_05d_compare_resolutions.R", "scripts/test_regional_resolution_comparison.R", "scripts/test_rl_resolution_efficiency.R")) parse(f)'
 Rscript --max-ppsize=500000 scripts/test_regional_resolution_comparison.R
+Rscript --max-ppsize=500000 scripts/test_rl_resolution_efficiency.R
 bash -n scripts/run_xenium_rl_05d_compare_resolutions.slurm
 cd scripts
 python3 update_r_launchers_stack_limit.py --check

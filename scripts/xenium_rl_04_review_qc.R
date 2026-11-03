@@ -114,7 +114,7 @@ if (!qc_only && !remove_supplied) {
   stop(
     "Choose a QC stage explicitly:\n",
     "- --qc-only to create evidence for review\n",
-    "- --remove-clusters=19,20,21,22,23 for the approved resolution-0.8 decision\n",
+    "- --remove-clusters=20,21 for the approved resolution-0.8 decision\n",
     "- --remove-clusters=none after review when no cells should be removed"
   )
 }
