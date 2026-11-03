@@ -1,5 +1,7 @@
 #!/usr/bin/env Rscript
-# Independent descriptive QC report; never writes an RDS or applies a decision.
+# Independent descriptive QC report plus pre-QC marker evidence; never writes an
+# RDS or applies a decision. Marker evidence is bound to the current Stage-3
+# object and must be regenerated after any approved QC exclusion.
 suppressPackageStartupMessages(library(here))
 here::i_am("scripts/xenium_residual_04a_review_qc.R")
 source(here("scripts", "R", "config.R"))
@@ -22,6 +24,7 @@ root <- here(config$project$outputs_dir, "xenium", "residual")
 input <- file.path(root, "03_integrated", "rds", "Xenium_Residual_Integrated.rds")
 merge_manifest <- file.path(root, "02_merged", "tables", "Xenium_Residual_Merge_Manifest.csv")
 out <- file.path(root, "04_qc_review")
+marker_out <- file.path(root, "04_subcluster_review", "tables")
 outputs <- c(
   cells = file.path(out, "tables", "Xenium_Residual_QC_PerCell.csv"),
   pooled = file.path(out, "tables", "Xenium_Residual_QC_ByCluster.csv"),
@@ -30,7 +33,13 @@ outputs <- c(
   segmentation = file.path(out, "tables", "Xenium_Residual_QC_Segmentation.csv"),
   coverage = file.path(out, "tables", "Xenium_Residual_QC_SampleCoverage.csv"),
   provenance = file.path(out, "tables", "Xenium_Residual_QC_Provenance.csv"),
-  plot = file.path(out, "plots", "Xenium_Residual_QC_AllClusters.pdf")
+  plot = file.path(out, "plots", "Xenium_Residual_QC_AllClusters.pdf"),
+  marker_all = file.path(marker_out, "Xenium_Residual_ReplicateAware_Marker_Evidence.csv"),
+  marker_positive = file.path(marker_out, "Xenium_Residual_Positive_Marker_Candidates.csv"),
+  marker_anti = file.path(marker_out, "Xenium_Residual_AntiMarker_Candidates.csv"),
+  marker_coverage = file.path(marker_out, "Xenium_Residual_Marker_Sample_Coverage.csv"),
+  marker_provenance = file.path(marker_out, "Xenium_Residual_ReplicateAware_Marker_Provenance.csv"),
+  marker_template = file.path(marker_out, "Xenium_Residual_Subcluster_Label_Review_Template.csv")
 )
 if (!file.exists(merge_manifest)) {
   if (dry_run) {
@@ -68,7 +77,7 @@ if (any(!file.exists(inputs))) stop("Missing QC inputs:\n", paste(inputs[!file.e
 if (any(file.exists(outputs)) && !overwrite) {
   stop("Refusing to overwrite residual QC outputs. Review them before using --overwrite.")
 }
-suppressPackageStartupMessages({library(SeuratObject); library(ggplot2)})
+suppressPackageStartupMessages({library(Seurat); library(SeuratObject); library(ggplot2)})
 input_info <- file.info(inputs)
 object <- readRDS(input)
 metadata <- object[[]]
@@ -209,10 +218,40 @@ tryCatch({
          caption = "Blank tiles: no cells; all manifest samples are shown.",
          x = "Residual cluster", y = "Manifest sample"))
 }, finally = grDevices::dev.off())
+# Build marker evidence in the same private staging area as the QC report so a
+# failed evidence calculation cannot publish a partial pre-QC review bundle.
+marker_staging <- file.path(temporary, "marker_evidence")
+marker_staged <- build_replicate_marker_evidence(
+  "Residual", input, cluster_column, marker_staging, overwrite = TRUE
+)
+marker_output_names <- c(
+  all = "marker_all", positive = "marker_positive", anti = "marker_anti",
+  coverage = "marker_coverage", provenance = "marker_provenance"
+)
+for (name in names(marker_output_names)) {
+  target <- staged[[marker_output_names[[name]]]]
+  if (!file.rename(marker_staged[[name]], target)) {
+    stop("Could not stage pre-QC marker output: ", marker_staged[[name]])
+  }
+}
+clusters <- unique(trimws(as.character(metadata[[cluster_column]])))
+numeric_clusters <- suppressWarnings(as.numeric(clusters))
+clusters <- clusters[order(is.na(numeric_clusters), numeric_clusters, clusters)]
+marker_template <- data.frame(
+  cluster = clusters,
+  source_input_md5 = unname(tools::md5sum(input)),
+  source_cluster_column = cluster_column,
+  final_label = "", annotation_confidence = "", positive_marker_support = "",
+  anti_marker_support = "", cross_sample_support = "", review_notes = "",
+  approved = FALSE, stringsAsFactors = FALSE
+)
+write.csv(marker_template, staged[["marker_template"]], row.names = FALSE)
 for (name in c(setdiff(names(outputs), "provenance"), "provenance")) {
   dir.create(dirname(outputs[[name]]), recursive = TRUE, showWarnings = FALSE)
   if (file.exists(outputs[[name]]) && !overwrite) stop("QC output appeared during analysis: ", outputs[[name]])
   if (!file.rename(staged[[name]], outputs[[name]])) stop("Could not publish ", outputs[[name]])
 }
 unlink(temporary, recursive = TRUE)
-message("Residual QC report complete: ", out, ". No cells removed, labels applied, or RDS files written.")
+message("Residual QC and pre-QC marker evidence complete: ", out,
+        " and ", marker_out,
+        ". No cells removed, labels applied, or RDS files written.")
