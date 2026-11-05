@@ -2933,9 +2933,27 @@ existing Stage-7 mapped VZ objects without modifying them and writes to
 `outputs/xenium/vz/09_purkinje_spatial_reports/`. Its dependent merge produces
 the one-page-per-sample, PCW-ordered
 `Xenium_VZ_Purkinje_AllSamples_Spatial_Report.pdf` and adjacent page manifest.
-The report uses the expanded 23-marker Purkinje panel. Plotting is estimated at
-5–20 minutes per sample and 70–280 minutes for 41 samples at concurrency three;
+The report uses the expanded 26-marker Purkinje panel, including CDH9, ETV1,
+and FOXP1. Plotting is estimated at 5–20 minutes per sample and approximately
+55–220 minutes for 41 samples at concurrency four;
 merging is expected to take 1–5 minutes, excluding queue wait.
+
+### VZ Purkinje spatial gene-expression PDFs
+
+`xenium_vz_09c_purkinje_expression_spatial.R` creates a separate one-page
+spatial expression PDF for every sample and each of the 26 shared Purkinje
+markers, then merges each marker's sample PDFs in numeric PCW order. The result
+is 26 protected all-sample PDFs under
+`outputs/xenium/vz/09c_purkinje_spatial_expression/`, including
+`Xenium_VZ_Purkinje_CDH9_AllSamples_SpatialFeature.pdf`,
+`Xenium_VZ_Purkinje_ETV1_AllSamples_SpatialFeature.pdf`, and
+`Xenium_VZ_Purkinje_FOXP1_AllSamples_SpatialFeature.pdf`. The script reads the
+Stage-7 mapped VZ RDS files without modifying cells, labels, assays, or RDS
+objects. Per-sample plots and their merged PDFs require `--overwrite` for
+replacement. Plotting is estimated at 15–45 minutes per sample and approximately
+165–495 minutes for the 41-sample array at concurrency four; the 26 PDF merges
+should take roughly 5–15 minutes total, excluding queue wait (low confidence
+from static inspection; collect `sacct` results after the first run).
 
 Inspect RL merge readiness with:
 

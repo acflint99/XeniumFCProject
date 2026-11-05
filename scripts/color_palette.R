@@ -272,8 +272,8 @@ vz_dotplot_other_subclusters <- vz_other_subclusters
 vz_compact_lineage_markers <- list(
   "VZ" = c("PRDM13", "ASCL1"),
   "Purkinje" = c(
-    "PTGER3", "ITPR1", "FOXP4", "DAB1", "EBF2", "NDNF", "EBF1",
-    "EN1", "PCDH10", "EPHA4", "CALB1", "NXPH4", "NELL1",
+    "PTGER3", "ITPR1", "FOXP4", "FOXP1", "DAB1", "EBF2", "NDNF", "EBF1",
+    "EN1", "PCDH10", "CDH9", "EPHA4", "CALB1", "ETV1", "NXPH4", "NELL1",
     "VSTM2L", "COL5A1", "CNTNAP4", "NDRG1", "KCNC3", "NEFL",
     "BCL11A", "NPTX2", "RFTN1", "RORB"
   ),
@@ -338,14 +338,14 @@ validate_compact_marker_panel <- function(
 }
 validate_compact_marker_panel(
   vz_compact_lineage_markers, c("VZ", "Purkinje", "GABA", "Glia", "OPCs"),
-  "VZ compact lineage panel", 2L, 24L
+  "VZ compact lineage panel", 2L, 26L
 )
 validate_compact_marker_panel(
   vz_other_markers, c("RL VZ", "Granule", "UBC", "eCN"), "VZ Other panel", 2L, 5L
 )
 validate_compact_marker_panel(
   vz_all_compact_markers, names(vz_dotplot_group_identities),
-  "VZ all-subcluster compact panel", 2L, 24L
+  "VZ all-subcluster compact panel", 2L, 26L
 )
 if (!setequal(c(vz_lineage_subclusters, vz_other_subclusters), vz_subcluster_order) ||
     !setequal(c(vz_dotplot_lineage_subclusters, vz_dotplot_other_subclusters), vz_subcluster_order)) {
