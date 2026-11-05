@@ -32,7 +32,7 @@ if [[ "$1" == "--install" ]]; then
 
   # Both preflights inspect paths/metadata; neither loads a large RDS object.
   Rscript --max-ppsize=500000 scripts/xenium_vz_06_annotate_subclusters.R \
-    --plots-only --resolution=0.8 --dry-run
+    --plots-only --resolution=1.0 --dry-run
   Rscript --max-ppsize=500000 scripts/xenium_vz_08_plot_samples.R --dry-run 1
   Rscript --max-ppsize=500000 -e '
     source("scripts/color_palette_vz_markers_pending.R")
@@ -95,7 +95,7 @@ install_job="$(submit_job "${install_dependency[@]}" \
   --partition=express --time=00:20:00 --cpus-per-task=1 --mem=8G \
   --wrap='bash scripts/submit_vz_marker_plot_refresh_after_jobs.sh --install')"
 pooled_job="$(submit_job --dependency="afterok:${install_job}" \
-  --export=ALL,VZ_SUBCLUSTER_MODE=refresh-plots,VZ_SUBCLUSTER_RESOLUTION=0.8,VZ_SUBCLUSTER_OVERWRITE=true \
+  --export=ALL,VZ_SUBCLUSTER_MODE=refresh-plots,VZ_SUBCLUSTER_RESOLUTION=1.0,VZ_SUBCLUSTER_OVERWRITE=true \
   scripts/run_xenium_vz_06_annotate_subclusters.slurm)"
 sample_job="$(submit_job --dependency="afterok:${pooled_job}" \
   --array="1-${task_count}%3" \

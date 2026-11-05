@@ -2091,15 +2091,15 @@ The age parser accepts both numeric values and production `PCW12` labels.
 Dimensions, neighbor count, sample cap, seed, and metric definitions are
 unchanged. See `HARMONY_AUDIT_RETRY_20261016.md` to retry only the audits.
 
-After the post-QC objects exist, run the combined resolution-0.8 review.
-Both VZ and RL review build missing replicate-aware evidence first and then
+After the post-QC objects exist, run the approved VZ resolution-1.0 review and
+the RL resolution-0.8 review. Both branches build missing replicate-aware evidence first and then
 create cluster review outputs in the same job. Matching evidence is reused;
 a separate Stage-06a submission is no longer required. The path-only
 preflights take under one minute per branch:
 
 ```bash
 Rscript --max-ppsize=500000 scripts/xenium_vz_06_annotate_subclusters.R \
-  --review-only --resolution=0.8 --dry-run
+  --review-only --resolution=1.0 --dry-run
 Rscript --max-ppsize=500000 scripts/xenium_rl_06_annotate_subclusters.R \
   --review-only --resolution=0.8 --dry-run
 ```
@@ -2111,7 +2111,8 @@ sbatch scripts/run_xenium_vz_06_annotate_subclusters.slurm
 sbatch scripts/run_xenium_rl_06_annotate_subclusters.slurm
 ```
 
-Each defaults to review at resolution 0.8, one CPU, 256 GB and a 12-hour
+The VZ launcher defaults to resolution 1.0 and the RL launcher to resolution
+0.8; each requests one CPU, 256 GB and a 12-hour
 limit. Combined runtime is estimated at 1–10 hours for VZ and 0.75–7 hours
 for RL (low confidence from static inspection and preceding separate-stage
 estimates; queue wait excluded). Missing evidence is planned output in the
@@ -2508,14 +2509,14 @@ label application (under one minute, paths/small CSVs only):
 
 ```bash
 Rscript --max-ppsize=500000 scripts/xenium_vz_06_annotate_subclusters.R \
-  --apply-reviewed-labels --resolution=0.8 --dry-run
+  --apply-reviewed-labels --resolution=1.0 --dry-run
 ```
 
 After PASS and checking existing outputs, submit without enabling overwrite:
 
 ```bash
 VZ_SUBCLUSTER_MODE=apply \
-  VZ_SUBCLUSTER_RESOLUTION=0.8 \
+  VZ_SUBCLUSTER_RESOLUTION=1.0 \
   sbatch --export=ALL scripts/run_xenium_vz_06_annotate_subclusters.slurm
 ```
 
@@ -2559,10 +2560,9 @@ combined reports, and VZ per-sample reports are stale until regenerated.
 Raw marker review, VZ QC, and VZ post-QC integration do not need repeating.
 
 ```bash
-Rscript scripts/xenium_vz_06_annotate_subclusters.R \
-  --apply-reviewed-labels --resolution=0.8 --dry-run
-sbatch --export=ALL,VZ_SUBCLUSTER_MODE=apply,VZ_SUBCLUSTER_RESOLUTION=0.8 \
-  scripts/run_xenium_vz_06_annotate_subclusters.slurm
+The historical resolution-0.8 cluster-17 recovery command is intentionally
+not reusable for the approved resolution-1.0 partition: cluster IDs must be
+reviewed and mapped anew at the selected resolution.
 ```
 
 Application is refused unless the review outputs are nonempty and their
@@ -2582,8 +2582,8 @@ DotPlots, from the existing annotated RDS without rewriting its labels, use:
 
 ```bash
 Rscript scripts/xenium_vz_06_annotate_subclusters.R \
-  --plots-only --resolution=0.8 --dry-run
-sbatch --export=ALL,VZ_SUBCLUSTER_MODE=refresh-plots,VZ_SUBCLUSTER_RESOLUTION=0.8,VZ_SUBCLUSTER_OVERWRITE=true \
+  --plots-only --resolution=1.0 --dry-run
+sbatch --export=ALL,VZ_SUBCLUSTER_MODE=refresh-plots,VZ_SUBCLUSTER_RESOLUTION=1.0,VZ_SUBCLUSTER_OVERWRITE=true \
   scripts/run_xenium_vz_06_annotate_subclusters.slurm
 ```
 
@@ -4441,9 +4441,9 @@ Raw Stage-6 review marker panels/signatures and the approved identity map are
 unchanged. The heatmap's display-only cell sample explicitly uses the configured
 seed. Existing stable output names are preserved.
 
-Use the two Stage-6 `--plots-only --resolution=0.8 --dry-run` modes before
-submitting `RL_SUBCLUSTER_MODE=refresh-plots` or
-`VZ_SUBCLUSTER_MODE=refresh-plots` with their protected overwrite switches.
+Use the VZ Stage-6 `--plots-only --resolution=1.0 --dry-run` mode and the RL
+Stage-6 `--plots-only --resolution=0.8 --dry-run` mode before submitting their
+protected refresh-plot launchers.
 Preflights inspect paths only and take under 1 minute. Plot refreshes are
 estimated at 15-40 minutes for RL and 20-60 minutes for VZ, excluding queue wait
 (low confidence based on the 18m56s RL annotation job and larger VZ object).

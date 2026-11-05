@@ -30,7 +30,7 @@ case "$stage" in
   rl) driver=xenium_rl_08_plot_samples.R; set -- "$task" ;;
   residual) driver=xenium_residual_07_plot_samples.R; set -- "$task" ;;
   combined) driver=refresh_combined_sample_plots_original.R; set -- "$task" ;;
-  vz-pooled) driver=xenium_vz_06_annotate_subclusters.R; set -- --plots-only --resolution=0.8 ;;
+  vz-pooled) driver=xenium_vz_06_annotate_subclusters.R; set -- --plots-only --resolution=1.0 ;;
   rl-pooled) driver=xenium_rl_06_annotate_subclusters.R; set -- --plots-only --resolution=0.8 ;;
   residual-pooled) driver=xenium_residual_05_plot_subclusters.R ;;
   counts-vz) driver=xenium_vz_09a_plot_counts.R ;;

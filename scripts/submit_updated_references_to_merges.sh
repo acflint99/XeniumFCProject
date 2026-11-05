@@ -180,7 +180,7 @@ case "$phase" in
       [[ -s scripts/$required ]] || { echo "Missing cluster-validation script: scripts/$required" >&2; exit 2; }
     done
     require_previous_phase postqc
-    check_r scripts/xenium_vz_06_annotate_subclusters.R --resolution=0.8 --apply-reviewed-labels --dry-run
+    check_r scripts/xenium_vz_06_annotate_subclusters.R --resolution=1.0 --apply-reviewed-labels --dry-run
     check_r scripts/xenium_rl_06_annotate_subclusters.R --resolution=0.8 --apply-reviewed-labels --dry-run
     check_r scripts/xenium_residual_05_apply_reviewed_labels.R --dry-run
     ;;
