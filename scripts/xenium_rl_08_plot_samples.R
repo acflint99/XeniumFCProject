@@ -6,6 +6,7 @@ options(bitmapType = "cairo")
 
 suppressPackageStartupMessages(library(here))
 source(here("scripts", "R", "config.R"))
+source(here("scripts", "R", "spatial_report_helpers.R"))
 
 config <- load_pipeline_config()
 samples <- load_sample_manifest(config)
@@ -96,3 +97,10 @@ if (length(undersized_tiffs)) {
   )
 }
 message("Completed RL spatial report for ", sample_id, ".")
+auto_combine_stage8_sample_reports_if_complete(
+  page_map = build_stage8_pcw_page_map(config, samples),
+  report_root = output_base,
+  branch = "RL",
+  overwrite = overwrite,
+  pages_per_sample = 2L
+)

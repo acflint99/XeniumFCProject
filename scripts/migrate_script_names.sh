@@ -133,9 +133,9 @@ rename_active scripts/Xenium_VZ_Merge_postQC_Processing_res1.5.R scripts/xenium_
 rename_active scripts/Xenium_VZ_Analysis_res1.5.R scripts/xenium_vz_06_annotate_subclusters.R
 rename_active scripts/Xenium_VZ_Mapping_res1.5.R scripts/xenium_vz_07_map_to_samples.R
 rename_active scripts/XeniumVZSamplePlots_Loop_res1.5.R scripts/xenium_vz_08_plot_samples.R
-rename_active scripts/Xenium_VZ_CountPlot_res1.5.R scripts/xenium_vz_09_plot_counts.R
+rename_active scripts/Xenium_VZ_CountPlot_res1.5.R scripts/xenium_vz_09a_plot_counts.R
 rename_active scripts/Xenium_VZ_SamplePlots_res1.5.R scripts/xenium_vz_plot_sample.R
-rename_active scripts/run_XeniumVZSubset_res1.5.slurm scripts/run_xenium_vz_01_subset.slurm
+rename_active scripts/run_XeniumVZSubset_res1.5.slurm scripts/run_xenium_vz_01_subset_samples.slurm
 rename_active scripts/run_XeniumVZMergePostQC.slurm scripts/run_xenium_vz_05_reintegrate_post_qc.slurm
 rename_active scripts/run_XeniumVZMapping.slurm scripts/run_xenium_vz_07_map_to_samples.slurm
 rename_active scripts/run_XeniumVZSamplePlots.slurm scripts/run_xenium_vz_08_plot_samples.slurm
@@ -151,7 +151,7 @@ rename_active scripts/Xenium_RL_Mapping_res1.5.R scripts/xenium_rl_07_map_to_sam
 rename_active scripts/Xenium_RL_SamplePlots_Loop_res1.5.R scripts/xenium_rl_08_plot_samples.R
 rename_active scripts/Xenium_RL_CountPlot_res1.5.R scripts/xenium_rl_09_plot_counts.R
 rename_active scripts/Xenium_RL_SamplePlots_res1.5.R scripts/xenium_rl_plot_sample.R
-rename_active scripts/run_XeniumRLSubset_res1.5.slurm scripts/run_xenium_rl_01_subset.slurm
+rename_active scripts/run_XeniumRLSubset_res1.5.slurm scripts/run_xenium_rl_01_subset_samples.slurm
 rename_active scripts/run_XeniumRLMergePostQC.slurm scripts/run_xenium_rl_05_reintegrate_post_qc.slurm
 rename_active scripts/run_XeniumRLMapping.slurm scripts/run_xenium_rl_07_map_to_samples.slurm
 rename_active scripts/run_XeniumRLSamplePlots.slurm scripts/run_xenium_rl_08_plot_samples.slurm

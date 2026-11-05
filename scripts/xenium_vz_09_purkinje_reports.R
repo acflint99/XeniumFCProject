@@ -5,6 +5,7 @@ options(bitmapType = "cairo")
 
 suppressPackageStartupMessages(library(here))
 source(here("scripts", "R", "config.R"))
+source(here("scripts", "R", "spatial_report_helpers.R"))
 
 config <- load_pipeline_config()
 samples <- load_sample_manifest(config)
@@ -74,3 +75,11 @@ if (length(missing_outputs)) stop("VZ Purkinje report did not create:\n- ", past
 pdf_size <- file.info(output_paths[grepl("\\.pdf$", output_paths)])$size
 if (is.na(pdf_size) || pdf_size < 10000L) stop("VZ Purkinje report PDF is empty or implausibly small.")
 message("Completed VZ Purkinje spatial report for ", sample_id, ".")
+auto_combine_stage8_sample_reports_if_complete(
+  page_map = build_stage8_pcw_page_map(config, samples),
+  report_root = output_base,
+  branch = "VZ",
+  report_label = "VZ_Purkinje",
+  overwrite = overwrite,
+  pages_per_sample = 1L
+)

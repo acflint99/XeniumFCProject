@@ -62,4 +62,15 @@ write.csv(data.frame(path = files, md5 = unname(tools::md5sum(files))), file.pat
 write.csv(data.frame(legacy_query_labels = legacy_query_labels), file.path(out, "comparison_mode.csv"), row.names = FALSE)
 file.copy(here::here("scripts", "R", "reference_similarity_plots.R"), file.path(out, "plot_helpers_snapshot.R"))
 file.copy(here::here("scripts", "color_palette.R"), file.path(out, "color_palette_snapshot.R"))
+merge_out <- file.path(out, "combined_all_references")
+merge_status <- system2(
+  file.path(R.home("bin"), "Rscript"),
+  c("--max-ppsize=500000",
+    shQuote(here::here("scripts", "xenium_merge_reference_similarity_heatmaps.R")),
+    shQuote(paste0("--input=", out)),
+    shQuote(paste0("--out=", merge_out)))
+)
+if (!identical(merge_status, 0L)) {
+  stop("Automatic all-reference heatmap PDF merge failed.", call. = FALSE)
+}
 cat("Redrawn:", out, "\n")

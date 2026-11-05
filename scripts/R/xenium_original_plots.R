@@ -53,7 +53,7 @@ original_xenium_plan <- function(config,stage) {
     `vz-pooled`=singleton("xenium_vz_06_annotate_subclusters.R",file.path(root,"xenium","vz","06_subclusters","rds","Xenium_VZ_subclusters.rds"),c("--plots-only","--resolution=0.8")),
     `rl-pooled`=singleton("xenium_rl_06_annotate_subclusters.R",file.path(root,"xenium","rl","06_subclusters","rds","Xenium_RL_subclusters.rds"),c("--plots-only","--resolution=0.8")),
     `residual-pooled`=singleton("xenium_residual_05_plot_subclusters.R",file.path(root,"xenium","residual","05_subclusters","rds","Xenium_Residual_Subclusters.rds")),
-    `counts-vz`=singleton("xenium_vz_09_plot_counts.R",file.path(root,"xenium","vz","06_subclusters","rds","Xenium_VZ_subclusters.rds")),
+    `counts-vz`=singleton("xenium_vz_09a_plot_counts.R",file.path(root,"xenium","vz","06_subclusters","rds","Xenium_VZ_subclusters.rds")),
     `counts-rl`=singleton("xenium_rl_09_plot_counts.R",file.path(root,"xenium","rl","06_subclusters","rds","Xenium_RL_subclusters.rds")),
     nonspatial=singleton("xenium_vz_rl_04_05_nonspatial_process_and_plot.R",c(
       file.path(root,"xenium","vz_rl","nonspatial","04_processed","rds","Xenium_VZRL_processed.rds"),

@@ -1,5 +1,54 @@
 # Seven new samples: crop through RL/VZ split
 
+Update 2026-10-15: the 19 new Unknown populations have been reviewed and the
+user approved retaining all of them. The active QC review manifest now has
+91 decisions. Follow `CONTINUE_NEW_SAMPLES_20261015.md` for the remaining
+stages; it supersedes the review-gate commands below. In particular, refresh
+QC-application tables for all 41 samples so their recorded review-file
+provenance matches the updated manifest, while creating RL/VZ subsets only
+for the seven new samples.
+
+## Loading failure observed 2026-10-14
+
+All six GZFB328 tasks in array 40945755 failed inside `LoadXenium()` with
+`protect(): protection stack overflow`, after 54–101 seconds and 1.88–3.90 GB
+MaxRSS. Both preprocessing launchers now start R with `--max-ppsize=500000`,
+matching the project's production annotation safeguard. This raises R's
+pointer-protection stack limit without changing cell selections, QC, seeds,
+clustering, filenames, or overwrite protection. A successful full import has
+not yet been demonstrated; the observed failed runtimes do not estimate full
+preprocessing runtime. Retain the 12-hour/200-GB requests until successful
+resource measurements are available.
+
+On Cheaha, patch the two launchers already uploaded (under 5 seconds):
+
+```bash
+cd /home/acflint/R/Projects/XeniumFCProject
+sed -i 's/^Rscript scripts\/xenium_preprocess_/Rscript --max-ppsize=500000 scripts\/xenium_preprocess_/' scripts/run_xenium_preprocess_single_slides.slurm scripts/run_xenium_preprocess_split_slides.slurm
+bash -n scripts/run_xenium_preprocess_single_slides.slurm
+bash -n scripts/run_xenium_preprocess_split_slides.slurm
+```
+
+Cancel only the nine pending jobs in the failed dependency chain, then rerun
+preflight and submit a fresh chain. The active interactive job 40951002 is
+unrelated and is excluded. These cancellation commands target the specific
+failed attempt supplied by the user; do not reuse its job IDs for later attempts.
+
+```bash
+scancel 40945756 40945757 40945758 40945759 40945760 40945761 40945762 40945763 40945764
+bash scripts/submit_xenium_new_samples_20261014.sh --dry-run
+# Continue only after preflight succeeds and reports no existing new-sample outputs.
+bash scripts/submit_xenium_new_samples_20261014.sh --submit
+```
+
+Preflight: 1–3 minutes, path/CSV/metadata checks with no large RDS loads.
+Preprocessing estimate remains 1–6 hours per task, 3–18 hours for the seven
+tasks at the helper's concurrency/dependencies; low confidence from static
+inspection. Requested limit: 12 hours per task. Total chain to QC review:
+roughly 4–24 active hours, excluding queue wait. If the stack error recurs,
+inspect the new logs before making further changes. No outputs should be
+deleted or overwritten to retry this early loading failure.
+
 The manifest contains 41 analyzed samples. Original rows 1–34 are unchanged.
 New samples are `GZFB328_1_X_G_1` through `_6`, followed by
 `GZFB124_1_X_G_2`. Only section 2 is included from
@@ -53,7 +102,14 @@ It does not load Xenium or RDS objects. Expected runtime: 1–3 minutes, low
 confidence from static inspection and filesystem dependence; allocation limit
 30 minutes. Missing packages or files must be resolved explicitly before submission.
 The metadata lookup must match `GZFB328_1_X_G` and `GZFB124_1_X_G` in
-`metadata/samples_meta.xlsx`; enter verified PCW values if either is missing.
+`metadata/samples_meta.xlsx`. The user confirmed PCW12 and PCW17, respectively,
+on 2026-10-14, using the ages of the older FB328 and FB124 samples.
+The separately delivered `outputs/new_sample_metadata_20261014/samples_meta.xlsx`
+adds these two keys and preserves the original 12 metadata rows. Upload it to
+the HPC project root, save the current `metadata/samples_meta.xlsx` as a dated
+backup, then move the uploaded workbook to `metadata/samples_meta.xlsx` before
+rerunning preflight. This metadata supplement is separate from the original
+17-file update archive.
 
 When preflight succeeds:
 
@@ -151,8 +207,8 @@ for task in 35 36 37 38 39 40 41; do
   Rscript scripts/xenium_vz_01_subset_samples.R --dry-run "$task"
   Rscript scripts/xenium_rl_01_subset_samples.R --dry-run "$task"
 done
-sbatch --array=35-41%3 scripts/run_xenium_vz_01_subset.slurm
-sbatch --array=35-41%3 scripts/run_xenium_rl_01_subset.slurm
+sbatch --array=35-41%3 scripts/run_xenium_vz_01_subset_samples.slurm
+sbatch --array=35-41%3 scripts/run_xenium_rl_01_subset_samples.slurm
 ```
 
 Regional dry-runs read small manifests and check paths/provenance, not large

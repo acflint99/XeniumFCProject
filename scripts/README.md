@@ -2049,19 +2049,20 @@ per-stage basis and unchanged resource requests.
    positive and anti-marker candidates; `xenium_vz_06_annotate_subclusters.R`
    retains cell-level Wilcoxon rankings as descriptive review evidence and
    applies explicitly reviewed labels.
-7. `xenium_vz_07_map_to_samples.R` – maps refined VZ labels back to all 34 configured samples.
-8. `xenium_vz_plot_sample.R` and `xenium_vz_08_plot_samples.R` – manifest-defined per-sample spatial reports.
-9. `xenium_vz_09_plot_counts.R` – VZ subcluster percent abundance within each plotted lineage.
+7. `xenium_vz_07_map_to_samples.R` – maps refined VZ labels back to all manifest-defined samples.
+8. `xenium_vz_08_plot_samples.R` – manifest-defined per-sample spatial reports.
+9. `xenium_vz_09a_plot_counts.R` – optional VZ subcluster percent abundance within each plotted lineage.
 
-The VZ driver reads all 34 samples from `config/samples.csv` and supports
+The VZ driver reads all 41 samples from `config/samples.csv` and supports
 `--list`, `--dry-run`, and protected `--overwrite` operation. Submit
-per-sample extraction with `run_xenium_vz_01_subset.slurm`. Submit
+per-sample extraction with `run_xenium_vz_01_subset_samples.slurm`. Submit
 merging with `run_xenium_vz_02_merge_samples.slurm`, integration with
 `run_xenium_vz_03_integrate.slurm`, post-QC integration with
 `run_xenium_vz_05_reintegrate_post_qc.slurm`, and subcluster annotation with
 `run_xenium_vz_06_annotate_subclusters.slurm`.
-`run_xenium_vz_07_map_to_samples.slurm` maps the refined identities, and
-`run_xenium_vz_08_plot_samples.slurm` launches 34 protected plotting tasks.
+`run_xenium_vz_07_map_to_samples.slurm` maps the refined identities. Each
+completed Stage-8 plotting task checks the manifest-defined PDF set; the first
+task to observe a complete set creates the protected merged report automatically.
 Every VZ Stage-8 per-sample filename begins `<sample>_VZ_`; the corresponding
 RL outputs begin `<sample>_RL_`, so copied artifacts remain branch-identifiable
 outside their original directories. Combined reports use the same branch-aware
@@ -2621,8 +2622,8 @@ Rscript scripts/xenium_vz_08_plot_samples.R --dry-run 1
 Stage 9 intentionally compares a focused nine-sample, one-sample-per-PCW
 developmental cohort spanning every observed PCW from 10 through 19; it does
 not use all 34 samples. PCW19 is represented by `GZFB_22_X_G_4`. Inspect its protected outputs with
-`Rscript scripts/xenium_vz_09_plot_counts.R --dry-run` and submit it with
-`run_xenium_vz_09_plot_counts.slurm`.
+`Rscript scripts/xenium_vz_09a_plot_counts.R --dry-run` and submit it with
+`run_xenium_vz_09a_plot_counts.slurm`.
 
 VZ and RL Stage-9 figures show percent abundance: each subcluster count is
 divided by the total cells in that plotted lineage within the same sample,
@@ -2854,7 +2855,7 @@ remain unchanged. No downstream analysis outputs become stale. Existing
 report files require explicit review before rerunning with `--overwrite`.
 
 The RL driver also reads all manifest-defined samples from `config/samples.csv` and supports
-the same inspection and overwrite protections. `run_xenium_rl_01_subset.slurm`
+the same inspection and overwrite protections. `run_xenium_rl_01_subset_samples.slurm`
 submits RL extraction. Use `run_xenium_rl_02_merge_samples.slurm`,
 `run_xenium_rl_03_integrate.slurm`,
 `run_xenium_rl_05_reintegrate_post_qc.slurm`, and
@@ -2883,8 +2884,10 @@ colors visually distinct; the Immature UBC color is shared with the VZ
 palette. Only the copies embedded in the merged PDF are pre-rasterized, which
 avoids enlarging a lower-resolution point layer in the high-resolution TIFFs.
 
-After all manifest-defined Stage-8 reports for a branch are complete, the existing
-RL or VZ Stage-8 driver can run in `--combine` mode. Both branches use two pages
+Each VZ, RL, residual, and Purkinje report driver automatically creates its
+merged PDF after the last manifest-defined sample report is available. The
+optional `submit_xenium_downstream_array.sh` helper only derives the active
+array bound; it is not required for PDF merging. Both VZ and RL Stage-8 reports use two pages
 per sample: an overview-plus-marker page and a separate enlarged
 faceted-subcluster page. The combiner validates the branch-specific page count
 and preserves each sample's pages together in PCW order from
@@ -2893,32 +2896,35 @@ Each current 41-sample RL or VZ combined output therefore contains 82 pages.
 It requires the Poppler `pdfinfo` and `pdfunite` commands,
 writes a page-to-sample CSV manifest containing PCW, original manifest position,
 and the first/last output page for each sample beside the PDF, and never installs dependencies
-inside the job. Inspect RL readiness and submit the same RL launcher in combine
-mode after the RL array succeeds:
+inside the job. Inspect RL readiness and submit the normal report array with:
 
 ```bash
-Rscript scripts/xenium_rl_08_plot_samples.R --combine --dry-run
-rl_combined=$(sbatch --parsable \
-  --array=1 \
-  --dependency=afterok:${rl_stage8} \
-  --export=ALL,RL_PLOTS_MODE=combine \
-  scripts/run_xenium_rl_08_plot_samples.slurm)
+Rscript --max-ppsize=500000 scripts/xenium_rl_08_plot_samples.R --dry-run 1
+sbatch scripts/run_xenium_rl_08_plot_samples.slurm
 ```
 
 The RL outputs are
 `outputs/xenium/rl/08_sample_reports/Xenium_RL_AllSamples_Spatial_Report.pdf`
 and its `_manifest.csv`. The `--array=1` override is required so only one array
-task attempts the merge. For VZ, use
-`xenium_vz_08_plot_samples.R --combine --dry-run` and submit
-`run_xenium_vz_08_plot_samples.slurm` with `--array=1` and
-`--export=ALL,VZ_PLOTS_MODE=combine`. Combining existing PDFs should take
+task attempts the merge. The same automatic completion check applies to VZ,
+residual, and Purkinje reports. Combining existing PDFs should take
 approximately 1-5 minutes per branch. The shared Stage-8 launchers retain their
 two-hour, 64-GB request because they also run the per-sample plotting tasks;
 combine mode is expected to use far less time and memory.
 
+The read-only Meninges-versus-OPC diagnostic follows the same principle without
+Slurm array submission: `xenium_vz_rl_diagnostic_meninges_opc_features.R --all`
+now renders every manifest sample and automatically runs its verified PDF merge.
+Its `--all --dry-run` confirms the manifest inputs and declares the automatic
+merge that a successful full run will perform. The full diagnostic is a
+memory-intensive RDS-reading stage and should run on the HPC; static inspection
+supports a low-confidence estimate of 5–20 minutes per sample (about
+205–820 minutes total because `--all` runs sequentially), while the final PDF
+merge should take 1–5 minutes.
+
 ### VZ Purkinje-only spatial report
 
-`xenium_vz_09_purkinje_reports.R` produces a separate, protected report for
+`xenium_vz_09b_purkinje_reports.R` produces a separate, protected report for
 the five approved Purkinje subclusters only: Early-born, Immature, Late-born 1,
 Late-born 2, and Maturing Purkinjes. Each sample PDF contains a Purkinje-only
 spatial map (all non-Purkinje cells are grey context), five enlarged faceted
@@ -3499,11 +3505,11 @@ plotting task first with:
 Rscript scripts/xenium_rl_08_plot_samples.R --dry-run 1
 ```
 
-After the sample array completes, inspect and submit the single-task combine:
+Use the normal array launcher; no separate combine submission is required:
 
 ```bash
-Rscript --max-ppsize=500000 scripts/xenium_rl_08_plot_samples.R --combine --dry-run
-sbatch --array=1 --export=ALL,RL_PLOTS_MODE=combine scripts/run_xenium_rl_08_plot_samples.slurm
+Rscript --max-ppsize=500000 scripts/xenium_rl_08_plot_samples.R --dry-run 1
+sbatch scripts/run_xenium_rl_08_plot_samples.slurm
 ```
 
 Stage-8 sample reports are estimated at 5-20 minutes per task and approximately
@@ -3558,6 +3564,15 @@ Rscript --max-ppsize=500000 scripts/xenium_rl_05_reintegrate_post_qc.R \
   --plots-only --dry-run
 sbatch --export=ALL,RL_POST_QC_MODE=refresh-plots,RL_POST_QC_OVERWRITE=true \
   scripts/run_xenium_rl_05_reintegrate_post_qc.slurm
+
+# Keep the approved Stage-6 subcluster RDS on the exact Stage-5 UMAP
+# coordinates used for the refreshed post-QC figures. This re-runs UMAP from
+# the Stage-5 harmony_clean reduction with the shared RL settings; it does not
+# alter Harmony, graphs, cluster assignments, or approved labels.
+Rscript --max-ppsize=500000 scripts/xenium_rl_06_annotate_subclusters.R \
+  --sync-umap --resolution=0.8 --dry-run
+sbatch --export=ALL,RL_SUBCLUSTER_MODE=sync-umap,RL_SUBCLUSTER_RESOLUTION=0.8,RL_SUBCLUSTER_OVERWRITE=true \
+  scripts/run_xenium_rl_06_annotate_subclusters.slurm
 ```
 
 To display every cell from the previously
@@ -3685,10 +3700,11 @@ zero evidence of a QC problem. No hypothesis tests, QC pass/fail classification,
 filtering, relabeling, or RDS writes are performed. No QC thresholds change.
 
 Stage 4a's dry run reads only the small merge CSV and checks paths; it does not
-load an RDS or scan raw Xenium tables. Expect 5–30 seconds. A full QC report is
-estimated at 2–10 minutes for the current 10,333 cells across 11 nonempty samples,
-excluding queue wait. This is a low-confidence static estimate dominated by one
-integrated RDS read and 11 sequential raw CSV reads. The launcher requests
+load an RDS or scan raw Xenium tables. Expect 5–30 seconds. The refreshed full
+QC report plus pre-QC marker evidence is estimated at 5–25 minutes for the
+current 8,112 cells across five nonempty samples, excluding queue wait. This is
+a low-confidence static estimate dominated by two integrated-RDS reads, marker
+aggregation, and five sequential raw CSV reads. The launcher requests
 30 minutes, 32 GiB, one CPU and `express`, following the existing morphology-audit
 resource pattern. Collect `sacct` JobID, Elapsed, State, MaxRSS, ReqMem, AllocCPUS,
 and ExitCode after the first run to refine the estimate. No integration or marker
@@ -3696,13 +3712,15 @@ rerun is required solely to add this report, and existing outputs are protected
 unless `--overwrite` is explicitly supplied after review.
 
 Stage 4b applies an explicitly approved whole-cluster exclusion recorded in
-`config/reviewed_residual_qc_removals.csv`. The 2026-10-18 decision removes the
-977 cells of resolution-0.8 cluster `5` from the reviewed 10,333-cell source,
-leaving 9,356 cells. The source RDS size and modification time, cluster column,
+`config/reviewed_residual_qc_removals.csv`. The 2026-11-03 decision removes the
+1,138 cells of resolution-0.8 cluster `3` from the refreshed 8,112-cell source,
+leaving 6,974 cells. The source RDS size and modification time, cluster column,
 and expected counts bind this decision to that snapshot. A changed source must
 receive a new review rather than reusing the old cluster number. The reason is
-conservative exclusion after ambiguous markers and consistently lower within-sample
-RNA complexity, not an assertion that all excluded cells are technically invalid.
+conservative exclusion after consistently lower within-sample RNA complexity and
+an incoherent marker program, not an assertion that all excluded cells are
+technically invalid. The superseded 2026-10-18 decision is retained under
+`config/backups/` for rollback and provenance.
 
 After reviewing Stage 4a and recording approval, run:
 
@@ -3743,9 +3761,10 @@ and records `Removed_By_Residual` counts and the decision fingerprint. It still
 requires a label for every other retained residual target. VZ/RL decisions,
 reference routing, consensus definitions and label-transfer settings are unchanged.
 
-Estimated Stage-4b runtime is 1–5 minutes, followed by approximately 1–10 minutes
-for post-QC marker evidence, excluding queue wait. These low-confidence estimates
-use the current 10,333-cell object and earlier residual marker-review observations.
+Estimated Stage-4b runtime is 1–5 minutes, followed by approximately 15–120
+minutes for post-QC processing and 5–25 minutes for post-QC marker evidence,
+excluding queue wait. These low-confidence estimates use the current 8,112-cell
+object and static code inspection.
 The requested limits are 30 minutes/32 GiB/one CPU for removal and the existing
 4 hours/96 GiB/one CPU for marker review. Dry runs read small CSVs/check paths and
 file metadata only, typically 5–30 seconds; they never load an RDS. Collect the
@@ -3771,20 +3790,13 @@ template. Copy the completed reviewed rows to
 explicit decision, confidence, evidence summaries, notes, and `approved=TRUE`.
 `final_label=Unknown` is allowed when no defensible winner exists. Then run:
 
-The user-approved 2026-10-18 post-QC resolution-0.8 residual map assigns `0`
-to `eCN`, `1` to `BG`, `2` to `Immature UBCs`, `3` to `Microglia`, `4` to
-`Pericytes`, `6` to `Mature UBCs`, `7` to `GABA Progenitors`, `8` to
-`Cycling Cells`, and `9` to `OPCs`. Cluster `5` was excluded by the separate
-approved QC decision. All nine surviving clusters have explicit approved rows
-in `config/reviewed_residual_subcluster_labels.csv`; the previous map is
-preserved in `config/backups/reviewed_residual_subcluster_labels_before_post_qc_approval_20261018.csv`.
-OPCs is explicitly approved despite only one eligible biological sample and
-mixed oligodendroglial/myeloid signals; those limitations remain in the evidence
-notes and the annotation confidence is low. Approval is a labeling decision and
-does not establish adjusted sample-level significance. The current map applies
-to the 9,356-cell QC-filtered object, not the historical 34-sample result or any
-future reclustering. Existing Stage-5 annotations, Stage-6 mapping, and combined
-outputs based on an older label CSV become stale and require explicit regeneration.
+The earlier 2026-10-18 residual label map is bound to a different, 9,356-cell
+post-QC source and is now stale. The refreshed 2026-11-03 cluster-3 removal
+leaves 6,974 cells and triggers a new post-QC fit; do not reuse any old numeric
+cluster labels. Review the new stability and post-QC marker evidence, then create
+and explicitly approve a fresh label template before application. Existing
+Stage-5 annotations, Stage-6 mapping, and combined outputs based on the earlier
+label CSV require explicit regeneration.
 
 ```bash
 Rscript scripts/xenium_residual_05_apply_reviewed_labels.R --dry-run
@@ -3802,9 +3814,12 @@ Rscript --max-ppsize=500000 scripts/xenium_residual_05_plot_subclusters.R --dry-
 sbatch scripts/run_xenium_residual_05_plot_subclusters.slurm
 ```
 
-It reads `05_subclusters/rds/Xenium_Residual_Subclusters.rds` and writes
-`05_subclusters/plots/Xenium_Residual_SubclusterMarker_DotPlot.pdf` and `.tif`,
-plus marker availability/source and input/review provenance CSVs under `tables/`.
+It reads `05_subclusters/rds/Xenium_Residual_Subclusters.rds` and writes the
+pooled `Xenium_Residual_SubclusterMarker_DotPlot` and
+`Xenium_Residual_Subcluster_UMAP` as both PDF and TIFF, plus marker
+availability/source and input/review provenance CSVs under `tables/`. The UMAP
+uses the saved post-QC `umap_harmony` coordinates with the approved residual
+labels and colors; it does not refit integration, neighbors, UMAP, or clusters.
 This pools all retained residual cells across samples; it does not concatenate
 sample DotPlots or represent replicate-adjusted differential expression.
 It reuses the same shared VZ/RL panels and residual-only markers as Stage 7,
@@ -3844,27 +3859,30 @@ sample objects and writes reports under `residual/07_sample_reports/<sample>/`.
 Each task creates global residual spatial TIFFs at sizes 0.6 and 0.85, residual
 identity facets at size 0.6, marker DotPlots as TIFF and Cairo PDF, a marker
 availability CSV, residual counts/percentages, a provenance/status CSV, and a
-single-page spatial/marker PDF containing both global sizes, facets, and DotPlot.
-Residual identities use the approved labels and shared master colors. Grey
-context represents other cells; the already-approved residual QC exclusions
-are omitted from the plotted context. No filtering decision, cell identifier,
-metadata, or source RDS is changed. Only identities present in the sample are
-faceted or used for marker groups. Shared identities reuse the existing production
+two-page spatial/marker PDF. Page one contains both global sizes and the DotPlot;
+page two contains the residual facets, matching the RL/VZ report layout.
+Residual identities use the approved labels and shared master colors. Only samples
+with one or more mapped residual cells receive Stage-7 reports; task discovery
+uses the Stage-6 mapping manifest rather than a hard-coded array bound. Existing
+zero-residual reports are left untouched but are excluded from fresh validation
+and the combined PDF. Grey context represents other cells; the already-approved
+residual QC exclusions are omitted from the plotted context. No filtering decision,
+cell identifier, metadata, or source RDS is changed. Only identities present in
+each sample are faceted or used for marker groups; the pooled Stage-5 DotPlot is
+the all-cluster marker view. Shared identities reuse the existing production
 panels in `color_palette.R`: RL Other for eCN/GABA Progenitors/Microglia,
 RL production UBC for Immature UBCs, the retained CBLN1/RELN display pair
 for residual Mature UBCs,
-VZ Glia for BG, and VZ OPCs for OPCs. These reuse complete panel definitions,
-including the wider Glia and OPC groups, rather than independently selecting
-residual genes for those labels. Residual-only identities (currently Pericytes
-and Cycling Cells) use the first three unique semicolon-separated genes from
-their approved `positive_marker_support`. Marker-availability CSVs record each
-gene's panel source. A marker-panel signature in the status file prevents
+VZ Glia for BG, and VZ OPCs for OPCs. Residual display-only panels define the
+approved Bergmann-glia, radial-glia, Maturing-Purkinje, Vascular, immature-UBC,
+microglial, and Cycling-Cells markers without modifying the VZ/RL production
+panels. Marker-availability CSVs record each gene's panel source. A marker-panel
+signature in the status file prevents
 combining outdated DotPlots/reports after the shared panel definitions change.
 Assay-absent genes are recorded and omitted. A
 nonempty residual identity with no available panel genes is an error. DotPlots
 use existing normalized Xenium data and residual cells only; no normalization
-is rerun. Samples with zero mapped residual cells still receive grey-context
-plots, explicit empty-report/DotPlot panels, and empty count/marker tables.
+is rerun. Samples with zero mapped residual cells do not receive new Stage-7 reports.
 
 After Stage 6 completes, preview and submit both the sample array and its
 dependent combined report with:
@@ -3877,11 +3895,12 @@ bash scripts/submit_xenium_residual_reports.sh
 The preflight takes under one minute and checks all mapped paths, the mapping
 manifest, approved review table, plotting packages, and `pdfinfo`; it does not
 load large RDS files. Array bounds come from the active manifest via `--list`.
-At 41 samples and concurrency three, estimated runtime is 5–20 minutes per
-task and 70–280 minutes for the full array, excluding queue wait (low confidence,
+At the current five residual-positive samples and concurrency three, estimated
+runtime is 5–20 minutes per task and 10–40 minutes for the full array, excluding
+queue wait (low confidence,
 based on the existing VZ/RL reporting workflow and the residual mapping run's
 11.30-GiB peak memory). Both sample and combine jobs request a two-hour limit,
-64G, and one CPU on `express`. Combining the 41 single-page PDFs is expected
+64G, and one CPU on `express`. Combining the current five two-page PDFs is expected
 to take 1–5 minutes. Collect `sacct` JobID, Elapsed, State, MaxRSS, ReqMem,
 AllocCPUS, and ExitCode after the first run to refine these estimates.
 
@@ -3897,10 +3916,8 @@ under two minutes), run:
 Rscript --max-ppsize=500000 scripts/xenium_residual_07_plot_samples.R --validate
 ```
 
-Separate submissions are also supported by
-`submit_xenium_downstream_array.sh residual-plots`; combine mode uses
-`sbatch --array=1 --export=ALL,RESIDUAL_PLOTS_MODE=combine scripts/run_xenium_residual_07_plot_samples.slurm`.
-Existing report outputs are protected. Use `--overwrite` or the launcher export
+The residual report driver creates its protected combined report as soon as all
+residual-positive sample PDFs are available. Existing report outputs are protected. Use `--overwrite` or the launcher export
 `RESIDUAL_PLOTS_OVERWRITE=true` only after reviewing outputs intended for replacement.
 After validation, review the script changes with `git status`/`git diff` and
 checkpoint the logical unit when ready; no package environment changes or
@@ -4229,7 +4246,8 @@ Its metadata-only `--science-plan` preflight is
 estimated at 1–3 minutes from the observed 67-second metadata audit.
 Copy `R/science_original_reference.R` and `R/reference_similarity_plots.R` with
 the driver. `xenium_redraw_reference_similarity.R` redraws revised correlation
-CSVs without expression loading (typically <1–2 minutes). Both plot paths use
+CSVs without expression loading (typically <1–2 minutes) and automatically
+merges the validated all-reference heatmaps. Both plot paths use
 master_subcluster_order and celltype_order from color_palette.R, top to bottom.
 Cached reference ranks
 and one-pass query aggregation speed up full comparisons. The approved bootstrap
@@ -4245,6 +4263,14 @@ It exports directed MetaNeighborUS AUROCs, mean scores, competing matches and
 reciprocal best hits without changing annotations. The official low-memory
 MetaNeighbor package is required in project renv. Path/package preflights take
 under one minute each; a synthetic engine smoke test takes roughly 10–60 seconds.
+After all three reference-specific result directories are complete,
+`run_xenium_build_metaneighbor_report.slurm` redraws their AUROC heatmaps and
+creates one combined PDF per query-label level in Aldinger, Sepp, Science order.
+Its default paths accommodate a Science-only retry in a separate output root;
+override `METANEIGHBOR_ALDINGER_DIR`, `METANEIGHBOR_SEPP_DIR`,
+`METANEIGHBOR_SCIENCE_DIR`, and `METANEIGHBOR_REPORT_OUT` when needed. It reads
+only completed CSV/PDF-style report inputs, requests 32G/one CPU/two hours on
+`express`, and is expected to take 1–10 minutes excluding queue wait.
 The first full run is provisionally estimated at 30 minutes–4 hours per reference,
 or 1.5–12 hours total at concurrency one, excluding queue wait (low confidence,
 static estimate; no completed MetaNeighbor run measured). The launcher requests
@@ -4307,7 +4333,7 @@ Rscript scripts/xenium_vz_01_subset_samples.R 1
 On the configured cluster, submit the matching launcher:
 
 ```bash
-sbatch scripts/run_xenium_vz_01_subset.slurm
+sbatch scripts/run_xenium_vz_01_subset_samples.slurm
 ```
 
 To inspect both preprocessing task maps and dry-run one task from each:

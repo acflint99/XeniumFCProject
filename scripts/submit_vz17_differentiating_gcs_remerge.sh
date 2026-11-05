@@ -99,7 +99,7 @@ vz_plot_combine="$(submit_job --dependency="afterok:${vz_plots}" \
   scripts/run_xenium_vz_08_plot_samples.slurm)"
 vz_counts="$(submit_job --dependency="afterok:${vz_apply}" \
   --export=ALL,VZ_COUNT_PLOTS_OVERWRITE=true \
-  scripts/run_xenium_vz_09_plot_counts.slurm)"
+  scripts/run_xenium_vz_09a_plot_counts.slurm)"
 
 combine="$(submit_job --dependency="afterok:${vz_map}" \
   --export=ALL,COMBINE_OVERWRITE=true \

@@ -437,7 +437,10 @@ Rscript --max-ppsize=500000 xenium_redraw_reference_similarity.R \
 
 The redraw refuses old Science numeric-cluster scores or Sepp Unannotated groups:
 those scientific changes require recomputing counts/profiles and correlations.
-No existing analysis or plot directory is overwritten. The supplied local folder
+On a successful redraw, the six reference-specific heatmaps are automatically
+verified and merged into two all-reference PDFs under
+`<out>/combined_all_references/`, in Aldinger, Sepp, Science order. No existing analysis or plot directory is overwritten.
+The supplied local folder
 contains only PDFs, so the actual revised analysis cannot be regenerated locally
 from those files. Original PDFs were preserved. Small-data integration covered
 legacy Aldinger slots, v5 split query layers, annotation/age exclusions, pooling

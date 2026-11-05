@@ -183,7 +183,8 @@ build_faceted_spatial_rows <- function(
     spatial_data,
     palette,
     row_groups,
-    rasterize = FALSE) {
+    rasterize = FALSE,
+    foreground_size = 0.6) {
   requested_clusters <- unlist(row_groups, use.names = FALSE)
   missing_colors <- setdiff(requested_clusters, names(palette))
   if (length(missing_colors)) {
@@ -203,6 +204,7 @@ build_faceted_spatial_rows <- function(
         palette = palette,
         x_limits = x_limits,
         y_limits = y_limits,
+        foreground_size = foreground_size,
         rasterize = rasterize
       )
     })
@@ -602,4 +604,77 @@ combine_stage8_sample_reports <- function(
   message("Created ", final_pages, "-page ", branch, " combined Stage-8 report: ", output_pdf)
   message("Created page manifest: ", output_manifest)
   invisible(list(output_pdf = output_pdf, output_manifest = output_manifest))
+}
+
+# Array tasks finish out of order.  After writing an individual report, each
+# task may call this helper; only the task that first observes a complete set
+# acquires the temporary directory lock and creates the combined report.
+auto_combine_stage8_sample_reports_if_complete <- function(
+    page_map,
+    report_root,
+    branch,
+    overwrite = FALSE,
+    pages_per_sample = 1L,
+    report_label = branch,
+    lock_timeout_seconds = 21600) {
+  branch_display <- if (toupper(branch) == "RESIDUAL") "Residual" else toupper(branch)
+  sample_ids <- as.character(page_map$sample_id)
+  input_paths <- file.path(
+    report_root,
+    sample_ids,
+    paste0(sample_ids, "_", report_label, "_Spatial_Report.pdf")
+  )
+  output_pdf <- file.path(
+    report_root,
+    paste0("Xenium_", report_label, "_AllSamples_Spatial_Report.pdf")
+  )
+  output_manifest <- file.path(
+    report_root,
+    paste0("Xenium_", report_label, "_AllSamples_Spatial_Report_manifest.csv")
+  )
+
+  missing_inputs <- input_paths[!file.exists(input_paths)]
+  if (length(missing_inputs)) {
+    message(
+      branch_display, " combined report pending: ", length(missing_inputs),
+      " manifest-defined sample PDF(s) remain."
+    )
+    return(invisible(FALSE))
+  }
+  existing_outputs <- c(output_pdf, output_manifest)[file.exists(c(output_pdf, output_manifest))]
+  if (length(existing_outputs) && !overwrite) {
+    message(branch_display, " combined report already exists; leaving protected output unchanged.")
+    return(invisible(FALSE))
+  }
+
+  lock_dir <- paste0(output_pdf, ".auto_merge_lock")
+  if (dir.exists(lock_dir)) {
+    lock_age <- as.numeric(difftime(Sys.time(), file.info(lock_dir)$mtime, units = "secs"))
+    if (is.finite(lock_age) && lock_age > lock_timeout_seconds) {
+      unlink(lock_dir, recursive = TRUE, force = TRUE)
+      message(branch_display, " removed stale automatic-merge lock after ", round(lock_age), " seconds.")
+    }
+  }
+  if (!dir.create(lock_dir, showWarnings = FALSE)) {
+    message(branch_display, " combined report is being checked or created by another completed array task.")
+    return(invisible(FALSE))
+  }
+  on.exit(unlink(lock_dir, recursive = TRUE, force = TRUE), add = TRUE)
+
+  # Recheck after acquiring the lock because another task may have changed the
+  # file set while this task was waiting.
+  missing_inputs <- input_paths[!file.exists(input_paths)]
+  if (length(missing_inputs)) return(invisible(FALSE))
+  existing_outputs <- c(output_pdf, output_manifest)[file.exists(c(output_pdf, output_manifest))]
+  if (length(existing_outputs) && !overwrite) return(invisible(FALSE))
+
+  combine_stage8_sample_reports(
+    page_map = page_map,
+    report_root = report_root,
+    branch = branch,
+    overwrite = overwrite,
+    pages_per_sample = pages_per_sample,
+    report_label = report_label
+  )
+  invisible(TRUE)
 }

@@ -204,9 +204,9 @@ combine=$(submit_job --job-name=Xen_unknown_QC_combine --dependency="afterok:$qc
 echo "Combined QC routing: $combine"
 routes=$(submit_job --dependency="afterok:$combine:$broad_apply" --export=ALL,UNKNOWN_ROUTE_OVERWRITE=true scripts/run_xenium_unknown_04_build_reference_routes.slurm)
 echo "Reference routes: $routes"
-vz=$(submit_job --array="${new_ids}%3" --dependency="afterok:$routes" --export=ALL,VZ_SUBSET_OVERWRITE=false scripts/run_xenium_vz_01_subset.slurm)
+vz=$(submit_job --array="${new_ids}%3" --dependency="afterok:$routes" --export=ALL,VZ_SUBSET_OVERWRITE=false scripts/run_xenium_vz_01_subset_samples.slurm)
 echo "New VZ subsets: $vz"
-rl=$(submit_job --array="${new_ids}%3" --dependency="afterok:$routes" --export=ALL,RL_SUBSET_OVERWRITE=false scripts/run_xenium_rl_01_subset.slurm)
+rl=$(submit_job --array="${new_ids}%3" --dependency="afterok:$routes" --export=ALL,RL_SUBSET_OVERWRITE=false scripts/run_xenium_rl_01_subset_samples.slurm)
 echo "New RL subsets: $rl"
 verify=$(submit_job --job-name=Xen_new_split_verify --dependency="afterok:$vz:$rl" \
   --partition=express --constraint=intel --cpus-per-task=1 --mem=4G --time=00:15:00 \

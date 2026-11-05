@@ -152,8 +152,8 @@ for task in 35 36 37 38 39 40 41; do
   Rscript --max-ppsize=500000 scripts/xenium_rl_01_subset_samples.R --dry-run "$task"
 done
 
-sbatch --array=35-41%3 --export=ALL,VZ_SUBSET_OVERWRITE=false scripts/run_xenium_vz_01_subset.slurm
-sbatch --array=35-41%3 --export=ALL,RL_SUBSET_OVERWRITE=false scripts/run_xenium_rl_01_subset.slurm
+sbatch --array=35-41%3 --export=ALL,VZ_SUBSET_OVERWRITE=false scripts/run_xenium_vz_01_subset_samples.slurm
+sbatch --array=35-41%3 --export=ALL,RL_SUBSET_OVERWRITE=false scripts/run_xenium_rl_01_subset_samples.slurm
 ```
 
 These dry-runs read route manifests and inspect paths/provenance, not large RDS

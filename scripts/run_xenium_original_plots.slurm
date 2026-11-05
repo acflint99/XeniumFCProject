@@ -33,7 +33,7 @@ case "$stage" in
   vz-pooled) driver=xenium_vz_06_annotate_subclusters.R; set -- --plots-only --resolution=0.8 ;;
   rl-pooled) driver=xenium_rl_06_annotate_subclusters.R; set -- --plots-only --resolution=0.8 ;;
   residual-pooled) driver=xenium_residual_05_plot_subclusters.R ;;
-  counts-vz) driver=xenium_vz_09_plot_counts.R ;;
+  counts-vz) driver=xenium_vz_09a_plot_counts.R ;;
   counts-rl) driver=xenium_rl_09_plot_counts.R ;;
   nonspatial) driver=xenium_vz_rl_04_05_nonspatial_process_and_plot.R; set -- --plots-only ;;
   spatial) driver=refresh_spatial_umaps_original.R ;;
