@@ -14,18 +14,30 @@ residual_shared_marker_panels <- function() {
   panels <- list(
     "eCN" = rl_other_markers[["eCN"]],
     "BG" = vz_compact_lineage_markers[["Glia"]],
-    "Immature UBCs" = rl_production_marker_panel("Immature UBCs")[["UBC"]],
+    # Keep SOX2 with the Bergmann-glia display group. The radial-glia group
+    # remains restricted to its non-overlapping structural markers.
+    "Bergmann Glia" = c("SOX2", "SLC1A3", "BCAN"),
+    "Radial Glia" = c("SLC1A3", "TNC"),
+    "Maturing Purkinjes" = c("CALB1", "ITPR1", "EBF1"),
+    "Vascular" = rl_other_markers[["Vascular"]],
+    "Immature UBCs" = c("EOMES", "CACNA2D1"),
     # Preserve the residual UBC display genes after the separate VZ cluster
     # formerly bearing this label was reassigned to the granule lineage.
     "Mature UBCs" = c("CBLN1", "RELN"),
     "GABA Progenitors" = rl_other_markers[["GABA Progenitors"]],
-    "Microglia" = rl_other_markers[["Microglia"]],
+    "Microglia" = c("P2RY12"),
+    "Cycling Cells" = c("TOP2A", "CDC20", "BIRC5"),
     "OPCs" = vz_compact_lineage_markers[["OPCs"]]
   )
   attr(panels, "marker_sources") <- c(
     "eCN" = "RL Other: eCN", "BG" = "VZ production: Glia",
-    "Immature UBCs" = "RL production: UBC", "Mature UBCs" = "VZ production: UBCs",
-    "GABA Progenitors" = "RL Other: GABA Progenitors", "Microglia" = "RL Other: Microglia",
+    "Bergmann Glia" = "Residual display: Bergmann glia",
+    "Radial Glia" = "Residual display: radial glia",
+    "Maturing Purkinjes" = "VZ production: Purkinje",
+    "Vascular" = "RL Other: Vascular",
+    "Immature UBCs" = "Residual display: immature UBCs", "Mature UBCs" = "VZ production: UBCs",
+    "GABA Progenitors" = "RL Other: GABA Progenitors", "Microglia" = "Residual display: microglia",
+    "Cycling Cells" = "Residual display: cycling cells",
     "OPCs" = "VZ production: OPCs"
   )
   panels
@@ -169,16 +181,26 @@ generate_residual_spatial_report <- function(sample_id, input_path, paths, expec
       label = "No retained residual cells: marker DotPlot not applicable", size = 5) + ggplot2::theme_void()
     dot_dimensions <- c(width = 12, height = 4)
   }
-  report <- patchwork::wrap_plots(
+  overview_report <- patchwork::wrap_plots(
     A = global(0.6, TRUE) + ggplot2::labs(subtitle = "Residual point size 0.6") +
       ggplot2::theme(plot.subtitle = ggplot2::element_text(color = "white")),
     B = global(0.85, TRUE) + ggplot2::labs(subtitle = "Residual point size 0.85") +
       ggplot2::theme(plot.subtitle = ggplot2::element_text(color = "white")),
-    C = facet_plot(TRUE), D = dot_display, design = "AB\nCC\nDD", heights = c(1, 1.4, 0.8)
+    C = dot_display, design = "AB\nCC", heights = c(1, 0.8)
   ) + patchwork::plot_annotation(
     title = paste0(sample_id, " | PCW ", gsub("[^0-9.]", "", checked$PCW),
                    " | Residual cells: ", checked$residual_cells),
-    subtitle = "Grey: other retained cells. Approved residual QC exclusions omitted. Facets: residual cells only.",
+    subtitle = "Grey: other retained cells. Approved residual QC exclusions omitted.",
+    theme = ggplot2::theme(plot.background = ggplot2::element_rect(fill = "black", color = NA),
+      plot.title = ggplot2::element_text(color = "white", hjust = 0.5),
+      plot.subtitle = ggplot2::element_text(color = "white", hjust = 0.5))
+  )
+  facet_report <- patchwork::wrap_plots(
+    A = facet_plot(TRUE), design = "AAAA", heights = 1
+  ) + patchwork::plot_annotation(
+    title = paste0(sample_id, " | PCW ", gsub("[^0-9.]", "", checked$PCW),
+                   " | Residual subcluster facets"),
+    subtitle = "Residual cells only. Approved residual QC exclusions omitted.",
     theme = ggplot2::theme(plot.background = ggplot2::element_rect(fill = "black", color = NA),
       plot.title = ggplot2::element_text(color = "white", hjust = 0.5),
       plot.subtitle = ggplot2::element_text(color = "white", hjust = 0.5))
@@ -192,9 +214,11 @@ generate_residual_spatial_report <- function(sample_id, input_path, paths, expec
   ggplot2::ggsave(paths[["dot_pdf"]], dot_display, device = grDevices::cairo_pdf,
                  width = dot_dimensions[["width"]], height = dot_dimensions[["height"]], bg = "white")
   write.csv(availability, paths[["markers"]], row.names = FALSE)
-  ggplot2::ggsave(paths[["pdf"]], report, device = grDevices::cairo_pdf,
-                 width = 24, height = 18, units = "in", bg = "black", limitsize = FALSE)
-  if (pdf_page_count(paths[["pdf"]]) != 1L) stop("Residual sample report must have exactly one page.")
+  # Keep the faceted residual map on its own page, matching the RL/VZ
+  # combined-report convention and preventing it from being compressed beside
+  # the overview maps and marker DotPlot.
+  save_spatial_report_pdf(list(overview_report, facet_report), paths[["pdf"]], width = 24, height = 18)
+  if (pdf_page_count(paths[["pdf"]]) != 2L) stop("Residual sample report must have exactly two pages.")
   counts <- data.frame(residual_subcluster = present,
                         cell_count = as.integer(table(factor(checked$labels, levels = present))))
   counts$percentage <- if (checked$residual_cells) 100 * counts$cell_count / checked$residual_cells else numeric()
@@ -251,7 +275,7 @@ audit_residual_spatial_reports <- function(root, mapping, input_paths, review_md
         any(counts$cell_count <= 0) || sum(counts$cell_count) != status$mapped_residual_cells) {
       stop("Invalid residual report counts for ", mapping$sample_id[[i]])
     }
-    if (pdf_page_count(paths[["pdf"]]) != 1L) stop("Residual sample PDF is not one page.")
+    if (pdf_page_count(paths[["pdf"]]) != 2L) stop("Residual sample PDF is not two pages.")
     status
   })
   do.call(rbind, rows)

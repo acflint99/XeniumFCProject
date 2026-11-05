@@ -81,14 +81,18 @@ nonspatial_label_umap <- function(object, column, label_order, colors, title, se
   xy <- Seurat::Embeddings(object, "umap.harmony")[colnames(object), 1:2, drop = FALSE]
   centers <- do.call(rbind, lapply(levels_present, function(label) {
     keep <- labels == label
-    data.frame(x = stats::median(xy[keep, 1]), y = stats::median(xy[keep, 2]), label = label)
+    data.frame(
+      x = stats::median(xy[keep, 1]), y = stats::median(xy[keep, 2]),
+      label = label, label_color = unname(colors[[label]])
+    )
   }))
-  p + ggrepel::geom_label_repel(
+  if (anyNA(centers$label_color)) stop("Missing UMAP label color for: ", paste(centers$label[is.na(centers$label_color)], collapse = ", "))
+  p + ggrepel::geom_text_repel(
     data = centers, ggplot2::aes(x = x, y = y, label = label), inherit.aes = FALSE,
     seed = seed, size = if (column == "comb_subcluster") 3.5 else 4,
-    fill = "white", color = "black", box.padding = 0.65, point.padding = 0.3,
+    color = centers$label_color, fontface = "bold", box.padding = 0.65, point.padding = 0.3,
     force = 4, max.overlaps = Inf, max.iter = 30000, max.time = 10,
-    min.segment.length = 0
+    segment.color = NA
   )
 }
 
@@ -223,19 +227,26 @@ render_nonspatial_merge_plots <- function(object, plot_dir, sample_ids, seed, pr
     rm(display, p, colored)
   }
 
-  pc_clusters <- c("Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs")
+  # The approved production VZ taxonomy is resolution 1: five Purkinje
+  # subclusters. Legacy resolution-0.8 *PCs labels are intentionally excluded
+  # from current production figures.
+  purkinje_clusters <- vz_dotplot_group_identities[["Purkinje"]]
   pc_genes <- intersect(c("FOXP1", "ITPR1", "COL5A1", "VSTM2L", "NDNF", "EBF2", "CALB1",
                           "TRPC3", "NEFL", "ETV1", "PCDH10", "EBF1", "BCL11A", "RORB", "EN1"), rownames(object))
-  pc_cells <- colnames(object)[as.character(object$VZ_subcluster) %in% pc_clusters]
+  # The nonspatial merge is organized by the final combined annotation.  Use
+  # that column here rather than the branch-local VZ metadata, which can be
+  # absent after a valid regional merge even when Purkinje cells are present.
+  pc_cells <- colnames(object)[as.character(object$comb_subcluster) %in% purkinje_clusters]
   if (!length(pc_cells) || !length(pc_genes)) stop("Purkinje cells or marker genes are absent.")
   display <- subset(object, cells = pc_cells)
-  Seurat::Idents(display) <- factor(display$VZ_subcluster, levels = rev(pc_clusters))
+  pc_present <- purkinje_clusters[purkinje_clusters %in% unique(as.character(display$comb_subcluster))]
+  Seurat::Idents(display) <- factor(display$comb_subcluster, levels = rev(pc_present))
   p <- workflow_dotplot(display, features = pc_genes, assay = "Xenium") +
-    ggplot2::labs(title = "Purkinje Cell Lineage Marker Expression", x = NULL, y = NULL)
+    ggplot2::labs(title = "Purkinje Subcluster Marker Expression", x = NULL, y = NULL)
   dimensions <- workflow_dotplot_dimensions(p)
   for (no_unknown in c(FALSE, TRUE)) {
     save_plot(p, "purkinje", no_unknown, dimensions[["width"]], dimensions[["height"]],
-              ncol(display), "VZ_subcluster", "Identical pair: this panel contains only the four named Purkinje identities.")
+              ncol(display), "comb_subcluster", "Identical pair: this panel contains every present approved Purkinje subcluster.")
   }
   rm(display, p)
   invisible(gc())
@@ -269,8 +280,11 @@ render_nonspatial_merge_plots <- function(object, plot_dir, sample_ids, seed, pr
     display$corrected_broad_label <- factor(display$corrected_broad_label, levels = present)
     Seurat::Idents(display) <- "corrected_broad_label"
     genes <- unique(as.character(top$gene[as.character(top$cluster) %in% present]))
+    # DoHeatmap reverses its supplied feature vector internally for top-to-bottom
+    # display. `genes` is already RL-first, so pass it directly to keep the RL
+    # top-marker block at the top of the rendered heatmap.
     p <- Seurat::DoHeatmap(
-      display, features = rev(genes), group.by = "corrected_broad_label",
+      display, features = genes, group.by = "corrected_broad_label",
       group.colors = unname(broad_colors[present]), size = 3.5, angle = 45,
       draw.lines = TRUE, raster = FALSE, combine = FALSE
     )[[1]] + ggplot2::scale_fill_viridis_c(option = "viridis", name = "Z-Score", na.value = "white") +

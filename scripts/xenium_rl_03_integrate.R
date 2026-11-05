@@ -17,6 +17,7 @@ if (length(script_arg) == 1L) {
 
 suppressPackageStartupMessages(library(here))
 source(here("scripts", "R", "config.R"))
+source(here("scripts", "R", "rl_umap_settings.R"))
 source(here("scripts", "R", "consensus_labels.R"))
 
 config <- load_pipeline_config()
@@ -386,9 +387,10 @@ if (plots_only) {
   # 6. POST-HARMONY REDUCTION & NEIGHBORS
   message("Running Integrated UMAP and Neighbors...")
   obj <- with_fork_workers(
-    RunUMAP(obj, reduction = "harmony", dims = 1:30,
-            reduction.name = "umap_harmony", verbose = TRUE,
-            seed.use = config$runtime$random_seed),
+    run_rl_umap(
+      obj, reduction = "harmony", config = config,
+      reduction_name = "umap_harmony", verbose = TRUE
+    ),
     max_workers = workers
   )
 
@@ -494,9 +496,10 @@ if (include_uncorrected) {
   if (!"pca" %in% Reductions(obj)) stop("Integrated RL object lacks the PCA reduction.")
   if (!"umap_uncorrected" %in% Reductions(obj)) {
     obj <- with_fork_workers(
-      RunUMAP(obj, reduction = "pca", dims = 1:30,
-              reduction.name = "umap_uncorrected", verbose = TRUE,
-              seed.use = config$runtime$random_seed),
+      run_rl_umap(
+        obj, reduction = "pca", config = config,
+        reduction_name = "umap_uncorrected", verbose = TRUE
+      ),
       max_workers = workers
     )
   }

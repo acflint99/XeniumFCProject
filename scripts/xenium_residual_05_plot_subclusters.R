@@ -6,6 +6,7 @@ source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "spatial_report_helpers.R"))
 source(here("scripts", "R", "residual_spatial_reports.R"))
 source(here("scripts", "color_palette.R"))
+source(here("scripts", "R", "umap_label_helpers.R"))
 config <- load_pipeline_config()
 args <- commandArgs(trailingOnly = TRUE)
 if (any(!args %in% c("--dry-run", "--overwrite")) ||
@@ -17,6 +18,8 @@ review <- load_reviewed_residual_subcluster_labels(config)
 panels <- residual_report_marker_sets(review, residual_shared_marker_panels())
 paths <- c(tiff = file.path(root, "plots", "Xenium_Residual_SubclusterMarker_DotPlot.tif"),
            pdf = file.path(root, "plots", "Xenium_Residual_SubclusterMarker_DotPlot.pdf"),
+           umap_tiff = file.path(root, "plots", "Xenium_Residual_Subcluster_UMAP.tif"),
+           umap_pdf = file.path(root, "plots", "Xenium_Residual_Subcluster_UMAP.pdf"),
            markers = file.path(root, "tables", "Xenium_Residual_SubclusterMarker_Availability.csv"),
            provenance = file.path(root, "tables", "Xenium_Residual_DotPlot_Provenance.csv"))
 checks <- c(Seurat = requireNamespace("Seurat", quietly = TRUE),
@@ -54,6 +57,10 @@ features <- lapply(requested, intersect, y = rownames(object[["Xenium"]]))
 if (any(!lengths(features))) stop("No available markers for: ", paste(names(features)[!lengths(features)], collapse = ", "))
 object$residual_subcluster <- factor(metadata$residual_subcluster, levels = rev(present))
 Seurat::Idents(object) <- "residual_subcluster"
+umap_reduction <- "umap_harmony"
+if (!umap_reduction %in% names(object@reductions)) {
+  stop("Labeled residual object lacks the saved ", umap_reduction, " reduction.")
+}
 # A null measurement device prevents grid conversions creating Rplots.pdf.
 grDevices::pdf(file = NULL)
 plot <- workflow_dotplot(object, features = features, assay = "Xenium", idents = rev(present),
@@ -62,16 +69,32 @@ plot <- workflow_dotplot(object, features = features, assay = "Xenium", idents =
   ggplot2::ggtitle("Xenium Merged Residual Subclusters")
 dimensions <- workflow_dotplot_dimensions(plot)
 display <- patchwork::wrap_elements(full = workflow_dotplot_grob(plot, strip_colors = subcluster_palette[present]))
+umap <- Seurat::DimPlot(
+  object, reduction = umap_reduction, group.by = "residual_subcluster",
+  cols = subcluster_palette[present], label = FALSE,
+  raster = TRUE, pt.size = 0.6, shuffle = TRUE, seed = 1
+) + ggplot2::ggtitle("Xenium Residual Subclusters") +
+  ggplot2::theme_classic()
+umap <- add_nonoverlapping_umap_labels(
+  umap, object, "residual_subcluster", umap_reduction,
+  seed = config$runtime$random_seed, size = 4
+)
 for (directory in unique(dirname(paths))) dir.create(directory, recursive = TRUE, showWarnings = FALSE)
 save_cairo_tiff(display, paths[["tiff"]], dimensions[["width"]], dimensions[["height"]], background = "white")
 ggplot2::ggsave(paths[["pdf"]], display, device = grDevices::cairo_pdf,
                 width = dimensions[["width"]], height = dimensions[["height"]], bg = "white")
+save_cairo_tiff(umap, paths[["umap_tiff"]], 10, 8, background = "white")
+ggplot2::ggsave(paths[["umap_pdf"]], umap, device = grDevices::cairo_pdf,
+                width = 10, height = 8, bg = "white")
 grDevices::dev.off()
 write.csv(availability, paths[["markers"]], row.names = FALSE)
-if (any(is.na(file.info(paths[1:3])$size) | file.info(paths[1:3])$size <= 0)) stop("Incomplete DotPlot outputs.")
+required_outputs <- paths[c("tiff", "pdf", "umap_tiff", "umap_pdf", "markers")]
+if (any(is.na(file.info(required_outputs)$size) | file.info(required_outputs)$size <= 0)) stop("Incomplete pooled residual plot outputs.")
 write.csv(data.frame(input_rds = normalizePath(input), input_size = file.info(input)$size,
   input_mtime = as.numeric(file.info(input)$mtime), cells = nrow(metadata), identities = length(present),
   review_md5 = unname(tools::md5sum(review_path)), marker_panel_md5 = residual_marker_panel_signature(panels),
-  tiff_path = paths[["tiff"]], pdf_path = paths[["pdf"]], stringsAsFactors = FALSE),
+  dotplot_tiff_path = paths[["tiff"]], dotplot_pdf_path = paths[["pdf"]],
+  umap_reduction = umap_reduction, umap_tiff_path = paths[["umap_tiff"]],
+  umap_pdf_path = paths[["umap_pdf"]], stringsAsFactors = FALSE),
   paths[["provenance"]], row.names = FALSE)
-message("Completed pooled residual DotPlot: ", paths[["pdf"]])
+message("Completed pooled residual DotPlot and UMAP: ", paths[["pdf"]], "; ", paths[["umap_pdf"]])

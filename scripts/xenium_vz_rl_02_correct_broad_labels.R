@@ -106,7 +106,7 @@ for (i in seq_along(sample_ids)) {
     stop(sample_id, " has missing or blank original consensus labels.")
   }
   fine_labels <- as.character(obj$comb_subcluster)
-  corrected <- map_corrected_broad_labels(fine_labels)
+  corrected <- map_corrected_broad_labels(fine_labels, original_consensus)
   missing_order <- setdiff(unique(corrected), celltype_order)
   if (length(missing_order)) stop("Corrected broad labels lack plot order: ", paste(missing_order, collapse = ", "))
   present <- intersect(celltype_order, unique(corrected))

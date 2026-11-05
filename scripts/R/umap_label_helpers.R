@@ -1,5 +1,18 @@
-# Collision-aware labels for UMAPs that display biological identities.
-# Raw numeric-cluster diagnostics intentionally remain separate from this helper.
+# Collision-aware, identity-colored labels for UMAPs that display biological
+# identities. Labels have no boxes or connector lines, so the identity color
+# remains visible against the UMAP without obscuring nearby cells.
+umap_identity_label_colors <- function(labels) {
+  sources <- list()
+  for (name in c("subcluster_palette", "cluster_colors")) {
+    if (exists(name, inherits = TRUE)) sources[[length(sources) + 1L]] <- get(name, inherits = TRUE)
+  }
+  palette <- unlist(sources, use.names = TRUE)
+  palette <- palette[!duplicated(names(palette))]
+  colors <- unname(palette[match(labels, names(palette))])
+  colors[is.na(colors) | !nzchar(colors)] <- "#333333"
+  colors
+}
+
 add_nonoverlapping_umap_labels <- function(
     plot,
     object,
@@ -28,20 +41,20 @@ add_nonoverlapping_umap_labels <- function(
     by = list(label = coordinates$label),
     FUN = stats::median
   )
-  plot + ggrepel::geom_label_repel(
+  label_locations$label_color <- umap_identity_label_colors(label_locations$label)
+  plot + ggrepel::geom_text_repel(
     data = label_locations,
     ggplot2::aes(x = label_x, y = label_y, label = label),
     inherit.aes = FALSE,
     size = size,
-    fill = "white",
-    color = "black",
-    label.padding = grid::unit(0.15, "lines"),
-    label.r = grid::unit(0.12, "lines"),
-    linewidth = 0.25,
+    color = label_locations$label_color,
+    fontface = "bold",
     box.padding = box_padding,
     point.padding = point_padding,
     max.overlaps = Inf,
     segment.color = NA,
+    max.iter = 30000,
+    max.time = 10,
     seed = seed
   )
 }

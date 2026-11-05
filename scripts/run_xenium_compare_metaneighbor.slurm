@@ -2,7 +2,7 @@
 #SBATCH --job-name=Xen_MetaNeighbor
 #SBATCH --output=/home/acflint/R/Projects/XeniumFCProject/logs/Xen_MetaNeighbor_%A_%a.out
 #SBATCH --error=/home/acflint/R/Projects/XeniumFCProject/logs/Xen_MetaNeighbor_%A_%a.err
-#SBATCH --array=1-3%2
+#SBATCH --array=1-3%3
 #SBATCH --time=12:00:00
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=256G
@@ -11,15 +11,15 @@
 #SBATCH --mail-user=acflint@uab.edu
 #SBATCH --mail-type=END,FAIL,INVALID_DEPEND
 
-# Expected 4-12 h/task, roughly 8-24 h for all three at concurrency 2; low confidence.
+# Expected 4-12 h/task, roughly 4-12 h for all three at concurrency 3; low confidence.
 # Queue wait excluded. Requested limit is 12 h PER TASK, not expected runtime.
 # No prior MetaNeighbor sacct evidence. Original merged read/aggregation reached
 # ~35.3 GiB in partial reference-similarity job 41010260; nearby VZ work reached
 # 152.09 GiB (history job 40966278). Dense rank allocations add substantial memory.
 # Keep a provisional 256-GiB first-run envelope and measure with time/sacct.
 # CPU short partition limit verified at https://docs.rc.uab.edu/cheaha/hardware/
-# on 2026-10-26. Two simultaneous 256-GiB tasks remain within the documented
-# per-person short-partition 3072-GiB memory limit; scheduling still depends on
+# on 2026-11-04. Three simultaneous 256-GiB tasks (768 GiB total) remain within
+# the documented per-person short-partition 3072-GiB memory limit; scheduling still depends on
 # node availability and fair share. Fixed array maps references, never samples; driver validates
 # the complete query sample set against the active authoritative manifest.
 set -eo pipefail

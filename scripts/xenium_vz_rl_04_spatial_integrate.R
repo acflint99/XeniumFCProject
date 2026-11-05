@@ -99,7 +99,7 @@ required_metadata <- c(
 missing_metadata <- setdiff(required_metadata, colnames(obj[[]]))
 if (length(missing_metadata)) stop("Spatial merge lacks metadata: ", paste(missing_metadata, collapse = ", "))
 if (!identical(as.character(obj$corrected_broad_label),
-               map_corrected_broad_labels(obj$comb_subcluster))) {
+               map_corrected_broad_labels(obj$comb_subcluster, obj$consensus_label))) {
   stop("Spatial merge corrected broad labels differ from the approved fine-label mapping.")
 }
 if (ncol(obj) != sum(input_manifest$cells)) stop("Spatial merge cell count does not match its manifest.")

@@ -11,7 +11,9 @@ suppressPackageStartupMessages({
 })
 source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "consensus_labels.R"))
+source(here("scripts", "R", "xenium_unknown_qc_review.R"))
 source(here("scripts", "R", "xenium_vz_rl_qc_routing.R"))
+source(here("scripts", "R", "xenium_unknown_reference_routes.R"))
 
 config <- load_pipeline_config()
 sample_ids <- load_sample_manifest(config)$sample_id
@@ -27,7 +29,6 @@ overwrite <- "--overwrite" %in% args
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
 
 output_root <- here(config$project$outputs_dir)
-input_dir <- file.path(output_root, "xenium", "rl", "04_qc", "rds")
 output_dir <- file.path(output_root, "xenium", "rl", "07_mapped", "rds")
 decision_manifest_path <- file.path(
   output_root, "xenium", "rl", "04_qc", "tables",
@@ -37,8 +38,6 @@ master_path <- file.path(
   output_root, "xenium", "rl", "06_subclusters", "rds",
   "Xenium_RL_subclusters.rds"
 )
-input_names <- paste0(sample_ids, "_RL_QC.rds")
-legacy_input_paths <- file.path(input_dir, input_names)
 output_names <- paste0(sample_ids, "_RL_QC_Subclusters.rds")
 output_paths <- file.path(output_dir, output_names)
 manifest_path <- file.path(output_dir, "Xenium_RL_Mapping_manifest.csv")
@@ -46,41 +45,26 @@ decision_manifest <- if (file.exists(decision_manifest_path)) {
   read.csv(decision_manifest_path, stringsAsFactors = FALSE)
 } else NULL
 decision_inspection <- inspect_regional_qc_manifest(decision_manifest, sample_ids)
-preview_input_paths <- if (isTRUE(decision_inspection$valid) &&
-                           isTRUE(decision_inspection$has_routing)) {
-  as.character(decision_manifest$mapping_input_path)
-} else {
-  legacy_input_paths
-}
-routing_result <- if (isTRUE(decision_inspection$valid)) {
-  tryCatch(
-    resolve_regional_qc_mapping_inputs(
-      decision_manifest, sample_ids, legacy_input_paths
-    ),
-    error = function(error) error
-  )
-} else NULL
-routing_ready <- is.list(routing_result) && !inherits(routing_result, "error")
-legacy_routing <- isTRUE(decision_inspection$valid) &&
-  isTRUE(decision_inspection$legacy)
-observed_names <- if (legacy_routing && dir.exists(input_dir)) {
-  list.files(input_dir, pattern = "\\.rds$", full.names = FALSE)
+reviewed_input_state <- tryCatch({
+  manifest <- load_unknown_reviewed_input_manifest(config)
+  list(valid = TRUE, manifest = manifest)
+}, error = function(error) list(valid = FALSE, error = conditionMessage(error)))
+reviewed_input_paths <- if (isTRUE(reviewed_input_state$valid)) {
+  as.character(reviewed_input_state$manifest$mapping_input_path)
 } else character()
-unexpected_names <- if (legacy_routing) setdiff(observed_names, input_names) else character()
 
 if (dry_run) {
   compact_dry_run(
     "RL label mapping",
-    inputs = c(master_path, decision_manifest_path, preview_input_paths),
+    inputs = c(master_path, decision_manifest_path, reviewed_input_paths),
     outputs = c(output_paths, manifest_path),
     checks = c(
       decision_manifest = isTRUE(decision_inspection$valid),
-      routed_inputs_current = routing_ready,
-      no_unexpected_legacy_inputs = !length(unexpected_names)
+      reviewed_unknown_inputs_current = isTRUE(reviewed_input_state$valid)
     )
   )
-  if (length(unexpected_names)) {
-    cat("  Unexpected inputs: ", paste(unexpected_names, collapse = "; "), "\n")
+  if (!isTRUE(reviewed_input_state$valid)) {
+    cat("  Reviewed Unknown inputs: ", reviewed_input_state$error, "\n")
   }
   quit(save = "no", status = 0L)
 }
@@ -93,14 +77,11 @@ if (!isTRUE(decision_inspection$valid)) {
     paste(decision_inspection$errors, collapse = "\n- ")
   )
 }
-if (!routing_ready) {
-  stop("Cannot resolve RL mapping inputs: ", conditionMessage(routing_result))
+if (!isTRUE(reviewed_input_state$valid)) {
+  stop("Cannot resolve current reviewed Unknown mapping inputs: ", reviewed_input_state$error)
 }
-if (length(unexpected_names)) {
-  stop("Cannot map RL labels; unexpected top-level RDS files:\n- ", paste(unexpected_names, collapse = "\n- "))
-}
-input_paths <- routing_result$input_paths
-materialization_modes <- routing_result$materialization_mode
+input_paths <- reviewed_input_paths
+materialization_modes <- rep("reviewed_unknown_qc", length(input_paths))
 expected_outputs <- c(output_paths, manifest_path)
 existing_outputs <- expected_outputs[file.exists(expected_outputs)]
 if (length(existing_outputs) && !overwrite) {

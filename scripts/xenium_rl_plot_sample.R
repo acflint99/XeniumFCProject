@@ -88,7 +88,7 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
     c("RL SVZ", "Immature UBCs", "Mature UBCs"),
     c("Prolif GCPs", "Maturing GCPs", "Differentiating GCs", "Migrating GCs", "Mature GCs")
   )
-  other_rows <- list(c("BG", "Maturing PCs", "eCN", "GABA Progenitors", "Microglia", "Vascular"))
+  other_rows <- list(c("Bergmann Glia", "Maturing Purkinjes", "eCN", "GABA Progenitors", "Microglia", "Vascular"))
   p_facet <- build_faceted_spatial_rows(spatial_data, rl_palette, lineage_rows)
   p_other <- build_faceted_spatial_rows(spatial_data, rl_palette, other_rows)
 
@@ -131,7 +131,9 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
   )
   Idents(obj) <- "subcluster_rev"
   xenium_features <- rownames(obj[["Xenium"]])
-  existing_rl_markers <- rl_production_marker_panel(sample_rl_order)
+  # The sample report uses the full approved marker panel so every observed
+  # RL subcluster has its corresponding marker evidence in the DotPlot.
+  existing_rl_markers <- rl_merged_marker_panel(sample_rl_order)
   missing_rl_markers <- setdiff(unlist(existing_rl_markers, use.names = FALSE), xenium_features)
   if (length(missing_rl_markers)) {
     stop(

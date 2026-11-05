@@ -154,7 +154,7 @@ render_selected_rl_umap <- function(config, input, comparison_dir,
       ggtitle(title) + theme(legend.text = element_text(size = 8))
   }
   full <- plot_cells(obj, "Xenium Merged RL Subclusters")
-  excluded <- c("BG", "BG Progenitors", "Maturing PCs", "eCN", "GABA Progenitors", "Microglia", "Vascular")
+  excluded <- c("Bergmann Glia", "BG Progenitors", "Maturing Purkinjes", "eCN", "GABA Progenitors", "Microglia", "Vascular")
   retained_ids <- d$cell_id[!d$RL_subcluster %in% excluded]
   if (!length(retained_ids)) stop("No cells remain for the established lineage-only display.")
   lineage <- subset(obj, cells = retained_ids)

@@ -459,26 +459,11 @@ md <- metadata(obj, c(sample_col, levels_q), "Xenium")
 if (!setequal(as.character(md[[sample_col]]), samples)) stop("Xenium sample set differs from active manifest.")
 # Enforce the approved map by default. Legacy mode compares saved labels as-is.
 source(here::here("scripts", "R", "corrected_broad_labels.R"))
-if (!legacy_query_labels && !identical(as.character(md$corrected_broad_label), map_corrected_broad_labels(md$comb_subcluster))) {
+if (!legacy_query_labels && !identical(as.character(md$corrected_broad_label), map_corrected_broad_labels(md$comb_subcluster, md$consensus_label))) {
   stop("Query corrected broad labels do not match the approved fine-to-broad map. Use --legacy-query-labels only for the saved legacy Endothelial object.")
 }
 if (legacy_query_labels && !"Endothelial" %in% as.character(md$comb_subcluster)) stop("--legacy-query-labels requires the saved legacy Endothelial fine label; refusing an unnecessary legacy mode.")
 for (level in levels_q) reference_similarity_order(unique(as.character(md[[level]])), level, legacy_query_labels = legacy_query_labels)
-# In legacy mode, retain the saved broad label at the same sample/fine-label
-# resolution used for pseudobulks. A fine label can legitimately be present in
-# many samples, so it must never be paired with the full cell-level metadata.
-legacy_fine_broad <- NULL
-if (legacy_query_labels) {
-  legacy_fine_broad <- unique(data.frame(
-    sample = as.character(md[[sample_col]]),
-    fine_label = as.character(md$comb_subcluster),
-    saved_broad_label = as.character(md$corrected_broad_label),
-    stringsAsFactors = FALSE
-  ))
-  if (anyDuplicated(legacy_fine_broad[c("sample", "fine_label")])) {
-    stop("A legacy sample/fine-label pair maps to more than one saved broad label; no mapping is inferred.")
-  }
-}
 query_data <- list()
 for (level in rev(levels_q)) {
   pairs <- unique(data.frame(sample = as.character(md[[sample_col]]), label = as.character(md[[level]])))
@@ -490,28 +475,10 @@ for (level in rev(levels_q)) {
   }
   if (anyNA(grouping) || any(grouping < 1L)) stop("Invalid pseudobulk mapping.")
   pairs$cells <- tabulate(grouping, nbins = nrow(pairs))
-  if (level == "comb_subcluster") {
-    counts <- aggregate_counts(obj, qassay, grouping)
-  } else {
-    fine <- query_data[["comb_subcluster"]]
-    fine_broad <- if (legacy_query_labels) {
-      fine_keys <- paste(fine$pairs$sample, fine$pairs$label, sep = "\r")
-      legacy_keys <- paste(legacy_fine_broad$sample, legacy_fine_broad$fine_label, sep = "\r")
-      saved_broad <- legacy_fine_broad$saved_broad_label[match(fine_keys, legacy_keys)]
-      if (anyNA(saved_broad)) stop("Legacy sample/fine-label pairs could not be mapped to saved broad labels.")
-      saved_broad
-    } else map_corrected_broad_labels(fine$pairs$label)
-    mapping <- integer(nrow(fine$pairs))
-    for (sample_id in unique(pairs$sample)) {
-      ii <- which(fine$pairs$sample == sample_id); jj <- which(pairs$sample == sample_id)
-      mapping[ii] <- jj[match(fine_broad[ii], pairs$label[jj])]
-    }
-    if (anyNA(mapping) || any(mapping < 1L)) stop("Fine-to-broad pseudobulk mapping failed.")
-    design <- Matrix::sparseMatrix(i = seq_along(mapping), j = mapping, x = 1,
-                                   dims = c(length(mapping), nrow(pairs)))
-    counts <- as.matrix(fine$counts %*% design)
-    if (!identical(as.numeric(rowsum(fine$pairs$cells, mapping, reorder = TRUE)), as.numeric(pairs$cells))) stop("Fine-to-broad cell counts differ.")
-  }
+  # Aggregate each label directly from per-cell metadata. This is necessary
+  # when a fine label (for example, Immature Neurons) legitimately retains
+  # more than one corrected broad label within a sample.
+  counts <- aggregate_counts(obj, qassay, grouping)
   query_data[[level]] <- list(counts = counts, pairs = pairs)
 }
 query_data <- query_data[levels_q]
@@ -527,8 +494,7 @@ if (!dir.create(heatmap_dir, recursive = TRUE)) stop("Cannot create heatmap outp
 writeLines("INCOMPLETE: successful runs contain COMPLETED.txt", file.path(out, "RUN_STATUS.txt"))
 write_table(data.frame(comparison_mode = if (legacy_query_labels) "legacy_saved_Endothelial_Pericytes_query_labels" else "current_approved_query_labels",
                        legacy_query_labels = legacy_query_labels,
-                       note = if (legacy_query_labels) "Saved query labels are compared as-is; standalone Endothelial and Pericytes are legacy and not harmonized to Vascular." else "Saved query labels match the approved fine-to-broad mapping."), "comparison_mode.csv")
-if (legacy_query_labels) write_table(legacy_fine_broad, "legacy_saved_fine_to_broad_mapping.csv")
+                       note = if (legacy_query_labels) "Saved query labels are compared as-is; standalone Endothelial and Pericytes are legacy and not harmonized to Vascular." else "Saved query labels are aggregated directly from the approved per-cell metadata."), "comparison_mode.csv")
 for (level in levels_q) write_table(query_data[[level]]$pairs, paste0(level, "_sample_counts.csv"))
 
 for (ref in refs) {

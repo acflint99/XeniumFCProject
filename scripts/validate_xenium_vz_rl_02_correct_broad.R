@@ -83,7 +83,9 @@ for (i in seq_along(sample_ids)) {
       !setequal(names(transition_by_label), as.character(counts$Corrected_Broad_Label)) ||
       !identical(as.numeric(transition_by_label[as.character(counts$Corrected_Broad_Label)]),
                  as.numeric(counts$Cell_Count)) ||
-      !identical(map_corrected_broad_labels(transitions$Combined_Subcluster),
+      !identical(map_corrected_broad_labels(
+        transitions$Combined_Subcluster, transitions$Original_Consensus_Label
+      ),
                  as.character(transitions$Corrected_Broad_Label)) ||
       sum(counts$Cell_Count[counts$Corrected_Broad_Label == "Unknown"]) !=
         manifest$corrected_unknown_cells[[i]] ||

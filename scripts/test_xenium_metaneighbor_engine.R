@@ -25,7 +25,7 @@ study <- rep(c("xenium","reference"),each=length(group))
 dat <- SummarizedExperiment::SummarizedExperiment(assays=list(counts=m))
 genes <- MetaNeighbor::variableGenes(dat=dat,exp_labels=study,min_recurrence=2,downsampling_size=0)
 if(length(genes)<5L) stop("Smoke test produced too few HVGs.")
-for(query_names in list(c("VZ","Purkinje","Glia"),c("VZPs","Maturing PCs","BG"))) {
+for(query_names in list(c("VZ","Purkinje","Glia"),c("VZPs","Maturing Purkinjes","Bergmann Glia"))) {
   reference_names <- c("original_VZ","original_PC","original_glia")
   a <- MetaNeighbor::MetaNeighborUS(var_genes=genes,dat=dat,study_id=study,
         cell_type=c(query_names[group],reference_names[group]),fast_version=TRUE,

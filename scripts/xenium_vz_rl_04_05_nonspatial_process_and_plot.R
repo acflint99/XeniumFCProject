@@ -123,7 +123,7 @@ if (process_only) {
   missing_metadata <- setdiff(required_metadata, colnames(merged_obj[[]]))
   if (length(missing_metadata)) stop("Combined merge lacks metadata: ", paste(missing_metadata, collapse = ", "))
   if (!identical(as.character(merged_obj$corrected_broad_label),
-                 map_corrected_broad_labels(merged_obj$comb_subcluster))) {
+                 map_corrected_broad_labels(merged_obj$comb_subcluster, merged_obj$consensus_label))) {
     stop("Combined merge corrected broad labels differ from the approved fine-label mapping.")
   }
   if (ncol(merged_obj) != sum(input_manifest$cells)) {
@@ -190,7 +190,7 @@ log_downstream_memory("OBJECT LOADED", merged_obj)
 if (ncol(merged_obj) != processed_manifest$cells[[1]]) stop("Processed object cell count does not match its manifest.")
 if (!"corrected_broad_label" %in% colnames(merged_obj[[]]) ||
     !identical(as.character(merged_obj$corrected_broad_label),
-               map_corrected_broad_labels(merged_obj$comb_subcluster))) {
+               map_corrected_broad_labels(merged_obj$comb_subcluster, merged_obj$consensus_label))) {
   stop("Processed object lacks current corrected broad labels.")
 }
 required_reductions <- c("umap.unintegrated", "umap.harmony")

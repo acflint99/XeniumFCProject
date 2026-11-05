@@ -8,6 +8,7 @@ source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "consensus_labels.R"))
 source(here("scripts", "R", "xenium_vz_rl_qc_routing.R"))
 source(here("scripts", "R", "umap_label_helpers.R"))
+source(here("scripts", "R", "rl_umap_settings.R"))
 
 config <- load_pipeline_config()
 sample_ids <- load_sample_manifest(config)$sample_id
@@ -236,15 +237,9 @@ if (plots_only) {
     post_qc_umap_neighbors, " neighbors, min.dist ", post_qc_umap_min_dist,
     ", spread 1. No RDS, Harmony, graph, cluster, label, or mapping output is changed."
   )
-  obj <- RunUMAP(
-    obj,
-    reduction = "harmony_clean",
-    dims = seq_len(post_qc_dimensions),
-    n.neighbors = post_qc_umap_neighbors,
-    min.dist = post_qc_umap_min_dist,
-    spread = 1,
-    reduction.name = "umap_clean",
-    seed.use = config$runtime$random_seed
+  obj <- run_rl_umap(
+    obj, reduction = "harmony_clean", config = config,
+    reduction_name = "umap_clean", verbose = TRUE
   )
 } else {
 obj <- readRDS(merged_path)
@@ -389,15 +384,9 @@ if (zero_removal_fast_path) {
     dims.use = seq_len(post_qc_dimensions),
     reduction.save = "harmony_clean"
   )
-  obj <- RunUMAP(
-    obj,
-    reduction = "harmony_clean",
-    dims = seq_len(post_qc_dimensions),
-    n.neighbors = post_qc_umap_neighbors,
-    min.dist = post_qc_umap_min_dist,
-    spread = 1,
-    reduction.name = "umap_clean",
-    seed.use = config$runtime$random_seed
+  obj <- run_rl_umap(
+    obj, reduction = "harmony_clean", config = config,
+    reduction_name = "umap_clean", verbose = TRUE
   )
   obj <- FindNeighbors(
     obj,

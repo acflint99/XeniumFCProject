@@ -85,7 +85,37 @@ rl_bg_spatial_distances <- function(frame) {
   out
 }
 
-rl_bg_analyze <- function(input, sample_id, task_id, output_paths, config_path, manifest_path) {
+rl_bg_validate_sample <- function(meta, sample_id, input, mapping_row, manifest_samples) {
+  required <- c("sample_id", "output_path", "total_cells", "mapped_rl_cells", "PCW")
+  if (nrow(mapping_row) != 1L || !all(required %in% names(mapping_row)) ||
+      anyNA(mapping_row[, required, drop = FALSE]) ||
+      !identical(as.character(mapping_row$sample_id), sample_id) ||
+      !identical(normalizePath(mapping_row$output_path, mustWork = TRUE),
+                 normalizePath(input, mustWork = TRUE)) ||
+      !isTRUE(as.numeric(mapping_row$total_cells) == nrow(meta)) ||
+      !isTRUE(as.numeric(mapping_row$mapped_rl_cells) == sum(!is.na(meta$RL_subcluster))) ||
+      anyNA(meta$PCW) || !all(as.character(meta$PCW) == as.character(mapping_row$PCW))) {
+    stop("Object path, cell counts, age, or sample ID disagrees with Stage-7 mapping manifest: ", sample_id)
+  }
+  if ("sample_id" %in% names(meta) &&
+      (anyNA(meta$sample_id) || !all(as.character(meta$sample_id) == sample_id))) {
+    stop("Explicit sample_id metadata disagrees with manifest task: ", sample_id)
+  }
+  origin <- if ("orig.ident" %in% names(meta)) as.character(meta$orig.ident) else NULL
+  if (!is.null(origin) && (anyNA(origin) || any(!nzchar(trimws(origin))) ||
+                          length(unique(origin)) != 1L)) {
+    stop("Expected one nonblank legacy orig.ident within a per-sample object: ", sample_id)
+  }
+  if (!is.null(origin) && origin[1] %in% manifest_samples && origin[1] != sample_id) {
+    stop("orig.ident names a different manifest sample: ", origin[1], "; expected ", sample_id)
+  }
+  list(basis = "Stage-7 mapping: sample_id + exact output path + whole/RL counts + PCW",
+       original_orig_ident = if (is.null(origin)) NA_character_ else origin[1],
+       orig_ident_status = if (is.null(origin)) "absent" else if (origin[1] == sample_id) "matches_sample" else "legacy_identifier_preserved")
+}
+
+rl_bg_analyze <- function(input, sample_id, task_id, output_paths, config_path, manifest_path,
+                          mapping_row, mapping_path, manifest_samples) {
   for (package in c("Seurat", "Matrix", "ggplot2", "RANN", "scattermore")) {
     if (!requireNamespace(package, quietly = TRUE)) {
       stop("Missing dependency: ", package, ". Check the project renv environment; no packages installed.")
@@ -100,10 +130,7 @@ rl_bg_analyze <- function(input, sample_id, task_id, output_paths, config_path, 
       !all(required %in% names(meta)) || !"Xenium" %in% SeuratObject::Assays(obj)) {
     stop("Invalid cell IDs, required metadata, or Xenium assay: ", sample_id)
   }
-  if ("orig.ident" %in% names(meta) &&
-      (anyNA(meta$orig.ident) || !all(as.character(meta$orig.ident) == sample_id))) {
-    stop("Object sample metadata does not match manifest task: ", sample_id)
-  }
+  identity_audit <- rl_bg_validate_sample(meta, sample_id, input, mapping_row, manifest_samples)
   labels <- as.character(meta$RL_subcluster)
   if (any(!is.na(labels) & !nzchar(trimws(labels)))) stop("Blank RL labels found.")
   if (anyNA(meta[, required[-1], drop = FALSE]) ||
@@ -128,6 +155,7 @@ rl_bg_analyze <- function(input, sample_id, task_id, output_paths, config_path, 
     PCW = as.character(meta$PCW[rl]), RL_subcluster = labels[rl],
     x = coords$y[rl], y = coords$x[rl], nCount_Xenium = meta$nCount_Xenium[rl],
     nFeature_Xenium = meta$nFeature_Xenium[rl], stringsAsFactors = FALSE)
+  if ("orig.ident" %in% names(meta)) frame$orig.ident <- as.character(meta$orig.ident[rl])
   frame <- cbind(frame, as.data.frame(t(counts)))
   availability <- data.frame(gene = rl_bg_genes,
     measured_cells = rowSums(!is.na(counts)), total_rl_cells = length(rl))
@@ -224,6 +252,10 @@ rl_bg_analyze <- function(input, sample_id, task_id, output_paths, config_path, 
     interpretation = "descriptive; samples are not necessarily independent donors; distances depend on cell density and section geometry",
     config_path = normalizePath(config_path), config_md5 = unname(tools::md5sum(config_path)),
     manifest_path = normalizePath(manifest_path), manifest_md5 = unname(tools::md5sum(manifest_path)),
+    mapping_manifest_path = normalizePath(mapping_path), mapping_manifest_md5 = unname(tools::md5sum(mapping_path)),
+    sample_identity_basis = identity_audit$basis,
+    original_orig_ident = identity_audit$original_orig_ident,
+    orig_ident_status = identity_audit$orig_ident_status,
     helper_md5 = unname(tools::md5sum(here::here("scripts", "R", "rl_bg_spatial_diagnostics.R"))),
     R_version = as.character(getRversion()),
     package_versions = paste(vapply(c("Seurat", "SeuratObject", "RANN", "scattermore"),

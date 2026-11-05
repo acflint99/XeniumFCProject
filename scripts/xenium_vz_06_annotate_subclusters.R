@@ -435,27 +435,28 @@ vz_umap_label_locations <- function(object) {
   )
   colnames(locations) <- c("x", "y")
   locations$VZ_subcluster <- as.character(Idents(object))
+  locations$label_color <- unname(vz_palette[locations$VZ_subcluster])
+  if (anyNA(locations$label_color)) stop("VZ UMAP label lacks a registered color.")
   locations %>%
     group_by(VZ_subcluster) %>%
-    summarise(x = median(x), y = median(y), .groups = "drop")
+    summarise(x = median(x), y = median(y), label_color = first(label_color), .groups = "drop")
 }
 
 add_vz_umap_labels <- function(plot, label_locations) {
   plot +
-    ggrepel::geom_label_repel(
+    ggrepel::geom_text_repel(
       data = label_locations,
       aes(x = x, y = y, label = VZ_subcluster),
       inherit.aes = FALSE,
       size = 4,
-      fill = "white",
-      color = "black",
-      label.padding = grid::unit(0.15, "lines"),
-      label.r = grid::unit(0.12, "lines"),
-      linewidth = 0.25,
+      color = label_locations$label_color,
+      fontface = "bold",
       box.padding = 0.35,
       point.padding = 0.1,
       max.overlaps = Inf,
       segment.color = NA,
+      max.iter = 30000,
+      max.time = 10,
       seed = config$runtime$random_seed
     )
 }

@@ -135,7 +135,7 @@ for (i in seq_along(sample_ids)) {
   )
   missing_metadata <- setdiff(required_metadata, colnames(obj[[]]))
   if (length(missing_metadata)) stop(sample_id, " lacks metadata: ", paste(missing_metadata, collapse = ", "))
-  expected_broad <- map_corrected_broad_labels(obj$comb_subcluster)
+  expected_broad <- map_corrected_broad_labels(obj$comb_subcluster, obj$consensus_label)
   if (!identical(as.character(obj$corrected_broad_label), expected_broad) ||
       ncol(obj) != corrected_manifest$cells[[i]]) {
     stop(sample_id, " corrected broad labels or cell count differ from the approved mapping manifest.")

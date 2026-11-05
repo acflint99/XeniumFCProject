@@ -15,6 +15,8 @@ stratified_audit_cells <- function(metadata, max_cells, seed) {
     drop = TRUE, lex.order = TRUE
   )
   groups <- split(seq_len(n), strata)
+  # Large strata overflow R's 32-bit integer product before division. Promote
+  # the cap before multiplying; retain the same proportional allocation rule.
   allocation <- pmax(1L, floor(as.double(max_cells) * lengths(groups) / n))
   while (sum(allocation) > max_cells) {
     eligible <- which(allocation > 1L)
@@ -216,5 +218,186 @@ run_harmony_audit <- function(region,
   write.csv(paired, output_paths[["paired"]], row.names = FALSE)
   write.csv(provenance, output_paths[["provenance"]], row.names = FALSE)
   log_stage("Saved all three Harmony-audit tables; integrated input was not modified.")
+  invisible(output_paths)
+}
+
+# Fine-label counterpart to run_harmony_audit().  This intentionally uses the
+# same PCA/Harmony embeddings and sampling settings as the broad audit, but
+# evaluates retention of the already-assigned subcluster labels.  It never
+# changes reductions, identities, metadata, or the source RDS.
+run_harmony_subcluster_audit <- function(region,
+                                         input_path,
+                                         output_dir,
+                                         subcluster_column,
+                                         overwrite = FALSE,
+                                         dimensions = 30L,
+                                         neighbors = 30L,
+                                         max_cells = 100000L,
+                                         seed = 42L) {
+  region <- toupper(region)
+  output_paths <- c(
+    summary = file.path(output_dir, paste0("Xenium_", region, "_Subcluster_Harmony_Audit_Summary.csv")),
+    paired = file.path(output_dir, paste0("Xenium_", region, "_Subcluster_Harmony_Audit_Paired_Metrics.csv")),
+    provenance = file.path(output_dir, paste0("Xenium_", region, "_Subcluster_Harmony_Audit_Provenance.csv"))
+  )
+  existing <- output_paths[file.exists(output_paths)]
+  if (length(existing) && !overwrite) {
+    stop(
+      "Refusing to overwrite subcluster Harmony-audit output(s):\n- ",
+      paste(existing, collapse = "\n- "),
+      "\nRerun with --overwrite only after reviewing the existing files."
+    )
+  }
+  if (!file.exists(input_path)) stop("Subcluster Harmony-audit input not found: ", input_path)
+  if (!requireNamespace("RANN", quietly = TRUE)) {
+    stop("The project renv must provide RANN for the Harmony neighborhood audit.")
+  }
+  log_stage <- function(text) {
+    message(format(Sys.time(), tz = "UTC", usetz = TRUE), " | ", region, " subclusters | ", text)
+  }
+  log_stage(paste0("Loading subcluster RDS: ", input_path))
+  object <- readRDS(input_path)
+  total_cells <- ncol(object)
+  if (!all(c("pca", "harmony") %in% Seurat::Reductions(object))) {
+    stop("Subcluster Harmony-audit input must contain pca and harmony reductions.")
+  }
+  required_metadata <- c("orig.ident", "PCW", subcluster_column)
+  missing <- setdiff(required_metadata, names(object[[]]))
+  if (length(missing)) {
+    stop("Subcluster Harmony-audit input lacks: ", paste(missing, collapse = ", "))
+  }
+  metadata <- object[[]][, required_metadata, drop = FALSE]
+  metadata$subcluster_label <- trimws(as.character(metadata[[subcluster_column]]))
+  metadata$audit_pcw_numeric <- parse_pcw_numeric(metadata$PCW)
+  if (anyNA(metadata$subcluster_label) || any(!nzchar(metadata$subcluster_label)) ||
+      anyNA(metadata$audit_pcw_numeric)) {
+    stop("Subcluster Harmony-audit labels or PCW values are invalid.")
+  }
+  if (ncol(Seurat::Embeddings(object, "pca")) < dimensions ||
+      ncol(Seurat::Embeddings(object, "harmony")) < dimensions) {
+    stop("Subcluster Harmony-audit input lacks the requested number of embedding dimensions.")
+  }
+  # A small number of metadata-only cells can be present after downstream
+  # object updates. They have no coordinates in either reduction and cannot
+  # participate in a pre-/post-neighborhood comparison, so exclude them only
+  # from this read-only audit before stratified sampling.
+  pca_embeddings <- Seurat::Embeddings(object, "pca")
+  harmony_embeddings <- Seurat::Embeddings(object, "harmony")
+  audit_cell_ids <- rownames(metadata)
+  coordinate_cell_ids <- intersect(rownames(pca_embeddings), rownames(harmony_embeddings))
+  retained <- audit_cell_ids %in% coordinate_cell_ids
+  cells_excluded_missing_reduction <- sum(!retained)
+  if (!any(retained)) {
+    stop("Subcluster Harmony-audit has no cells with both pca and harmony coordinates.")
+  }
+  if (cells_excluded_missing_reduction) {
+    log_stage(paste0("Excluding ", cells_excluded_missing_reduction,
+                     " metadata cell(s) without both pca and harmony coordinates."))
+    metadata <- metadata[retained, , drop = FALSE]
+  }
+  # Stratify by sample and fine label so rare subclusters, including an
+  # explicitly unresolved label when present, are represented in the audit.
+  metadata$audit_biology_label <- metadata$subcluster_label
+  selected <- stratified_audit_cells(metadata, max_cells, seed)
+  metadata <- metadata[selected, , drop = FALSE]
+  # Stage-6 subcluster objects can retain reductions whose row order differs
+  # from the metadata order. Select by cell ID rather than positional index.
+  cell_ids <- rownames(metadata)
+  missing_pca <- setdiff(cell_ids, rownames(pca_embeddings))
+  missing_harmony <- setdiff(cell_ids, rownames(harmony_embeddings))
+  if (length(missing_pca) || length(missing_harmony)) {
+    # Retain the audit's read-only behavior if a reduction's coordinate set
+    # changes between the initial intersection and sampled extraction. This
+    # has been observed for a metadata-only row after downstream updates.
+    # The row is not removed from the source RDS; it is excluded only from
+    # this neighborhood calculation and its count remains in provenance.
+    retained_after_sampling <- cell_ids %in% rownames(pca_embeddings) &
+      cell_ids %in% rownames(harmony_embeddings)
+    cells_excluded_missing_reduction <- cells_excluded_missing_reduction +
+      sum(!retained_after_sampling)
+    log_stage(
+      paste0(
+        "Excluding ", sum(!retained_after_sampling),
+        " sampled metadata cell(s) without both pca and harmony coordinates ",
+        "(pca missing=", length(missing_pca),
+        ", harmony missing=", length(missing_harmony), ")."
+      )
+    )
+    metadata <- metadata[retained_after_sampling, , drop = FALSE]
+    cell_ids <- rownames(metadata)
+    if (!length(cell_ids)) {
+      stop("Subcluster Harmony-audit has no sampled cells with both pca and harmony coordinates.")
+    }
+  }
+  pre <- pca_embeddings[cell_ids, seq_len(dimensions), drop = FALSE]
+  post <- harmony_embeddings[cell_ids, seq_len(dimensions), drop = FALSE]
+  if (!identical(rownames(pre), rownames(metadata)) ||
+      !identical(rownames(post), rownames(metadata))) {
+    stop("Subcluster Harmony-audit embeddings do not align with selected metadata rows.")
+  }
+  rm(pca_embeddings, harmony_embeddings, object)
+  invisible(gc())
+  log_stage(paste0("Released source object; auditing ", nrow(metadata), " cells, ",
+                   dimensions, " dimensions and ", neighbors, " neighbors."))
+  pre_result <- neighbor_metrics(pre, metadata, neighbors)
+  rm(pre)
+  invisible(gc())
+  post_result <- neighbor_metrics(post, metadata, neighbors)
+  rm(post)
+  invisible(gc())
+  paired <- pre_result$metrics
+  names(paired)[names(paired) == "biology_label"] <- "subcluster_label"
+  metric_columns <- c(
+    "different_sample_neighbor_fraction", "same_biology_neighbor_fraction",
+    "mean_absolute_pcw_neighbor_difference"
+  )
+  names(paired)[match(metric_columns, names(paired))] <- paste0("pre_", metric_columns)
+  for (column in metric_columns) {
+    paired[[paste0("post_", column)]] <- post_result$metrics[[column]]
+    paired[[paste0("change_", column)]] <-
+      paired[[paste0("post_", column)]] - paired[[paste0("pre_", column)]]
+  }
+  names(paired) <- sub("same_biology", "same_subcluster", names(paired), fixed = TRUE)
+  paired$neighbor_set_overlap_fraction <- vapply(seq_len(nrow(paired)), function(i) {
+    length(intersect(pre_result$neighbor_index[i, ], post_result$neighbor_index[i, ])) / neighbors
+  }, numeric(1))
+  summaries <- rbind(
+    summarize_harmony_metric(pre_result$metrics, "pre_harmony"),
+    summarize_harmony_metric(post_result$metrics, "post_harmony"),
+    summarize_harmony_metric(pre_result$metrics, "pre_harmony", "sample_id"),
+    summarize_harmony_metric(post_result$metrics, "post_harmony", "sample_id"),
+    summarize_harmony_metric(pre_result$metrics, "pre_harmony", "biology_label"),
+    summarize_harmony_metric(post_result$metrics, "post_harmony", "biology_label")
+  )
+  summaries$group_type[summaries$group_type == "biology_label"] <- "subcluster_label"
+  names(summaries) <- sub("same_biology", "same_subcluster", names(summaries), fixed = TRUE)
+  input_info <- file.info(input_path)
+  provenance <- data.frame(
+    region = region,
+    subcluster_column = subcluster_column,
+    created_at_utc = format(Sys.time(), tz = "UTC", usetz = TRUE),
+    input_rds = normalizePath(input_path, mustWork = TRUE),
+    input_size = as.numeric(input_info$size),
+    input_mtime = as.numeric(input_info$mtime),
+    total_cells = total_cells,
+    cells_excluded_missing_reduction = cells_excluded_missing_reduction,
+    audited_cells = nrow(metadata),
+    dimensions = dimensions,
+    neighbors = neighbors,
+    maximum_audit_cells = max_cells,
+    random_seed = seed,
+    unresolved_label_included = "Unresolved" %in% metadata$subcluster_label,
+    interpretation = paste(
+      "higher sample mixing is desirable only when subcluster-label purity and",
+      "developmental-stage neighborhood structure are retained; unresolved labels are retained as their own group"
+    ),
+    integration_or_clustering_modified = FALSE,
+    stringsAsFactors = FALSE
+  )
+  dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+  write.csv(summaries, output_paths[["summary"]], row.names = FALSE)
+  write.csv(paired, output_paths[["paired"]], row.names = FALSE)
+  write.csv(provenance, output_paths[["provenance"]], row.names = FALSE)
+  log_stage("Saved all three subcluster Harmony-audit tables; source RDS was not modified.")
   invisible(output_paths)
 }

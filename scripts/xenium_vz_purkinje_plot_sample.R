@@ -59,13 +59,16 @@ generate_purkinje_spatial_report <- function(sample_id, input_rds_path, base_plo
     palette = report_palette,
     title = paste(sample_id, "Purkinje Subclusters"),
     targets = sample_purkinje_order,
+    background_size = 0.35,
+    foreground_size = 1.3,
     rasterize = TRUE
   )
   p_facet_report <- build_faceted_spatial_rows(
     spatial_data = spatial_data,
     palette = report_palette,
     row_groups = list(sample_purkinje_order),
-    rasterize = TRUE
+    rasterize = TRUE,
+    foreground_size = 1.6
   )
 
   purkinje_identity <- as.character(obj$VZ_subcluster)

@@ -91,7 +91,7 @@ obj <- readRDS(query); qmd <- mn_metadata(obj)
 levels_q <- c("corrected_broad_label","comb_subcluster")
 if (!all(c("orig.ident",levels_q) %in% names(qmd)) || any(!vapply(qmd[,c("orig.ident",levels_q)],mn_text,TRUE))) stop("Required Xenium metadata is missing/blank.")
 if (anyDuplicated(manifest$sample_id) || !mn_text(manifest$sample_id) || !setequal(qmd$orig.ident,manifest$sample_id)) stop("Query samples differ from authoritative manifest.")
-if (!legacy_query_labels && !identical(as.character(qmd$corrected_broad_label),map_corrected_broad_labels(qmd$comb_subcluster))) stop("Query labels differ from approved fine-to-broad map. Use --legacy-query-labels only for the saved legacy Endothelial object.")
+if (!legacy_query_labels && !identical(as.character(qmd$corrected_broad_label),map_corrected_broad_labels(qmd$comb_subcluster,qmd$consensus_label))) stop("Query labels differ from approved fine-to-broad map. Use --legacy-query-labels only for the saved legacy Endothelial object.")
 if (legacy_query_labels && !"Endothelial" %in% as.character(qmd$comb_subcluster)) stop("--legacy-query-labels requires the saved legacy Endothelial fine label; refusing an unnecessary legacy mode.")
 for(level in levels_q) reference_similarity_order(unique(qmd[[level]]),level,legacy_query_labels=legacy_query_labels)
 qx <- mn_extract_counts(obj,"Xenium",rownames(qmd),panel); qc <- qx$counts

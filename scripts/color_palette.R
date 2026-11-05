@@ -299,7 +299,6 @@ vz_all_compact_markers <- c(vz_compact_lineage_markers, vz_other_markers)
 vz_dotplot_group_identities <- list(
   "VZ" = c("VZPs", "Cycling VZPs"),
   "Purkinje" = c(
-    "Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs",
     "Early-born Purkinjes", "Immature Purkinjes", "Late-born Purkinjes 1",
     "Late-born Purkinjes 2", "Maturing Purkinjes"
   ),
@@ -432,7 +431,7 @@ rl_subcluster_order <- c(
   "RL VZ", "RL SVZ", "Immature UBCs", "Mature UBCs",
   "Prolif GCPs", "Maturing GCPs",
   "Differentiating GCs", "Migrating GCs", "Mature GCs",
-  "eCN", "BG", "Maturing PCs",
+  "eCN", "Bergmann Glia", "Maturing Purkinjes",
   "GABA Progenitors", "Microglia", "Vascular", "Unresolved"
 )
 
@@ -452,8 +451,9 @@ rl_palette <- c(
   "Mature UBCs"        = "#FF7F00", # Vivid orange
   
   #"RG Progenitors"     = "#7FBFFF", # Light Blue
-  "BG"         = "#8A2BE2", # Electric violet; matches the reviewed VZ BG label
-  "Maturing PCs" = "#1E90FF",
+  "Bergmann Glia" = "#8A2BE2", # Matches the active VZ Bergmann Glia label
+  "Bergmann Glia" = "#8A2BE2", # Matches the active VZ Bergmann Glia label
+  "Maturing Purkinjes" = "#0047AB", # Matches the active VZ Maturing Purkinjes label
 
   # --- Reviewed off-lineage populations retained for provenance ---
   "eCN" = "#FF4500",
@@ -496,7 +496,7 @@ rl_lineage_subclusters <- c(
   "Migrating GCs", "Mature GCs", "eCN"
 )
 rl_other_subclusters <- c(
-  "BG", "Maturing PCs", "GABA Progenitors", "Microglia", "Vascular",
+  "Bergmann Glia", "Maturing Purkinjes", "GABA Progenitors", "Microglia", "Vascular",
   "Unresolved"
 )
 
@@ -521,8 +521,8 @@ rl_compact_lineage_markers <- list(
 )
 
 rl_other_markers <- list(
-  "BG" = c("SLC1A3", "SOX2", "BCAN"),
-  "Maturing PCs" = c("CALB1", "FOXP4", "DAB1"),
+  "Bergmann Glia" = c("SLC1A3", "SOX2", "BCAN"),
+  "Maturing Purkinjes" = c("CALB1", "FOXP4", "DAB1"),
   "GABA Progenitors" = c("PAX2", "GAD1", "GAD2"),
   "Microglia" = c("P2RY12", "SLCO2B1", "OLFML3"),
   "Vascular" = c("CLDN5", "PECAM1"),
@@ -569,12 +569,12 @@ rl_production_marker_panel <- function(identities) {
   rl_compact_lineage_markers[active_lineage_panels]
 }
 
-# The merged RL DotPlot additionally shows only the user-requested Other
-# categories. Per-sample production DotPlots remain lineage-focused.
+# The full RL report DotPlot shows every observed approved subcluster. Broad
+# lineage headers remain compact, while non-lineage populations share the
+# single Other header so the report remains readable.
 rl_merged_marker_panel <- function(identities) {
   lineage_panels <- rl_production_marker_panel(identities)
-  merged_other_identities <- c("BG", "Maturing PCs", "Unresolved")
-  active_other <- intersect(merged_other_identities, identities)
+  active_other <- intersect(rl_other_subclusters, identities)
   if (!length(active_other)) return(lineage_panels)
   c(
     lineage_panels,

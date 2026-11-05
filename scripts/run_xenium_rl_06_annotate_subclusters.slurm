@@ -45,8 +45,11 @@ case "${RL_SUBCLUSTER_MODE:-review}" in
   refresh-plots)
     driver_options+=(--plots-only)
     ;;
+  sync-umap)
+    driver_options+=(--sync-umap)
+    ;;
   *)
-    echo "RL_SUBCLUSTER_MODE must be 'review', 'apply', or 'refresh-plots'." >&2
+    echo "RL_SUBCLUSTER_MODE must be 'review', 'apply', 'refresh-plots', or 'sync-umap'." >&2
     exit 2
     ;;
 esac

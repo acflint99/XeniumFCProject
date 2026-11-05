@@ -1,7 +1,8 @@
-# Approved 2026-10-19 fine-to-broad mapping for the combined VZ/RL/residual
-# cohort. The original consensus_label is retained separately for provenance.
+# Approved fine-to-broad mapping for the combined VZ/RL/residual cohort. The
+# original consensus_label is retained separately for provenance. Immature
+# Neurons retain that original broad label when it is supplied cell-by-cell.
 corrected_broad_from_subcluster <- c(
-  "VZPs" = "VZ",
+  "VZPs" = "VZ", "Cycling VZPs" = "VZ",
   "Maturing PCs" = "Purkinje", "Early-born PCs" = "Purkinje",
   "Late-born PCs" = "Purkinje", "Patterning PCs" = "Purkinje",
   "Early-born Purkinjes" = "Purkinje", "Immature Purkinjes" = "Purkinje",
@@ -30,10 +31,18 @@ corrected_broad_from_subcluster <- c(
   "Glia" = "Glia", "OPC" = "OPC", "Unknown" = "Unknown"
 )
 
-map_corrected_broad_labels <- function(subclusters) {
+map_corrected_broad_labels <- function(subclusters, consensus_labels = NULL) {
   labels <- as.character(subclusters)
   if (anyNA(labels) || any(!nzchar(trimws(labels)))) {
     stop("Combined subcluster labels contain missing or blank values.")
+  }
+  if (!is.null(consensus_labels)) {
+    consensus_labels <- as.character(consensus_labels)
+    if (length(consensus_labels) != length(labels) ||
+        anyNA(consensus_labels) || any(!nzchar(trimws(consensus_labels)))) {
+      stop("Original consensus labels must be nonblank and align one-to-one with subclusters.")
+    }
+    consensus_labels[grepl("^Unknown-[0-9]{2,}$", consensus_labels)] <- "Unknown"
   }
   unknown_numbered <- grepl("^Unknown-[0-9]{2,}$", labels)
   lookup <- labels
@@ -42,5 +51,10 @@ map_corrected_broad_labels <- function(subclusters) {
   if (length(missing)) {
     stop("No approved corrected broad label for: ", paste(missing, collapse = ", "))
   }
-  unname(corrected_broad_from_subcluster[lookup])
+  corrected <- unname(corrected_broad_from_subcluster[lookup])
+  immature_neurons <- lookup == "Immature Neurons"
+  if (!is.null(consensus_labels) && any(immature_neurons)) {
+    corrected[immature_neurons] <- consensus_labels[immature_neurons]
+  }
+  corrected
 }

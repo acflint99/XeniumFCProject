@@ -161,7 +161,7 @@ for (i in seq_along(sample_ids)) {
     stop(sample_id, " cell count differs from the corrected-broad manifest.")
   }
   if (!identical(as.character(obj$corrected_broad_label),
-                 map_corrected_broad_labels(obj$comb_subcluster))) {
+                 map_corrected_broad_labels(obj$comb_subcluster, obj$consensus_label))) {
     stop(sample_id, " corrected broad labels differ from the approved fine-label mapping.")
   }
   if (ncol(obj) == 0L) stop(sample_id, " contains zero cells.")
