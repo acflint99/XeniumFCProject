@@ -26,5 +26,18 @@ driver_options=()
 if [[ "${RESIDUAL_MAPPING_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi
-Rscript --max-ppsize=500000 scripts/xenium_residual_06_map_to_samples.R --dry-run || exit 2
+if [[ "${RESIDUAL_MAPPING_ALLOW_STAGE1_TIMESTAMP_REFRESH:-false}" == "true" ]]; then
+  driver_options+=(--allow-stage1-timestamp-refresh)
+fi
+if [[ "${RESIDUAL_MAPPING_ALLOW_STAGE1_REVIEWED_INPUT_REFRESH:-false}" == "true" ]]; then
+  driver_options+=(--allow-stage1-reviewed-input-refresh)
+fi
+dry_run_options=(--dry-run)
+if [[ "${RESIDUAL_MAPPING_ALLOW_STAGE1_TIMESTAMP_REFRESH:-false}" == "true" ]]; then
+  dry_run_options+=(--allow-stage1-timestamp-refresh)
+fi
+if [[ "${RESIDUAL_MAPPING_ALLOW_STAGE1_REVIEWED_INPUT_REFRESH:-false}" == "true" ]]; then
+  dry_run_options+=(--allow-stage1-reviewed-input-refresh)
+fi
+Rscript --max-ppsize=500000 scripts/xenium_residual_06_map_to_samples.R "${dry_run_options[@]}" || exit 2
 Rscript --max-ppsize=500000 scripts/xenium_residual_06_map_to_samples.R "${driver_options[@]}"

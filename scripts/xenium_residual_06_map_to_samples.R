@@ -22,16 +22,26 @@ source(here("scripts", "R", "xenium_residual_qc_removal.R"))
 config <- load_pipeline_config()
 sample_ids <- as.character(load_sample_manifest(config)$sample_id)
 args <- commandArgs(trailingOnly = TRUE)
-valid_options <- c("--dry-run", "--overwrite")
+valid_options <- c(
+  "--dry-run", "--overwrite", "--allow-stage1-timestamp-refresh",
+  "--allow-stage1-reviewed-input-refresh"
+)
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
 if (length(unknown_options)) {
   stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
 }
 if (any(!args %in% valid_options)) {
-  stop("Usage: Rscript scripts/xenium_residual_06_map_to_samples.R [--dry-run|--overwrite]")
+  stop(
+    "Usage: Rscript scripts/xenium_residual_06_map_to_samples.R ",
+    "[--dry-run|--overwrite|--allow-stage1-timestamp-refresh|",
+    "--allow-stage1-reviewed-input-refresh]"
+  )
 }
 dry_run <- "--dry-run" %in% args
 overwrite <- "--overwrite" %in% args
+allow_stage1_timestamp_refresh <- "--allow-stage1-timestamp-refresh" %in% args
+allow_stage1_reviewed_input_refresh <-
+  "--allow-stage1-reviewed-input-refresh" %in% args
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
 qc_state <- load_residual_analysis_state(config)
 
@@ -124,12 +134,41 @@ if (!identical(normalizePath(input_paths, mustWork = TRUE),
   stop("Residual Stage-1 status inputs differ from the current reviewed input manifest.")
 }
 input_info <- file.info(input_paths)
-if (!isTRUE(all.equal(
-      as.numeric(statuses$input_size), as.numeric(input_info$size)
-    )) || !isTRUE(all.equal(
-      as.numeric(statuses$input_mtime), as.numeric(input_info$mtime)
-    ))) {
-  stop("A reviewed whole-tissue input changed after residual Stage 1.")
+stage1_input_size_refresh <- !isTRUE(all.equal(
+  as.numeric(statuses$input_size), as.numeric(input_info$size)
+))
+if (stage1_input_size_refresh && !allow_stage1_reviewed_input_refresh) {
+  stop(
+    "A reviewed whole-tissue input changed size after residual Stage 1. ",
+    "Rerun the residual subset workflow, or use ",
+    "--allow-stage1-reviewed-input-refresh only when the downstream exact ",
+    "residual-cell and consensus-label equivalence checks are intended."
+  )
+}
+stage1_timestamp_refresh <- !isTRUE(all.equal(
+  as.numeric(statuses$input_mtime), as.numeric(input_info$mtime)
+))
+if (stage1_timestamp_refresh && !allow_stage1_timestamp_refresh) {
+  stop(
+    "A reviewed whole-tissue input timestamp changed after residual Stage 1. ",
+    "If the current route manifest and input paths are already validated and only ",
+    "a timestamp rewrite occurred, rerun with --allow-stage1-timestamp-refresh."
+  )
+}
+if (stage1_timestamp_refresh) {
+  message(
+    "Accepting a Stage-1 timestamp-only provenance refresh for ",
+    sum(as.numeric(statuses$input_mtime) != as.numeric(input_info$mtime)),
+    " sample(s). Input paths and byte sizes match; downstream cell-ID, ",
+    "consensus-label, and residual-cell-count checks remain enforced."
+  )
+}
+if (stage1_input_size_refresh) {
+  message(
+    "Deferring a Stage-1 reviewed-input size refresh to exact downstream ",
+    "equivalence checks. Current input paths remain identical; residual cell ",
+    "membership, routes, consensus labels, and QC exclusions must still match."
+  )
 }
 expected_cells_by_sample <- suppressWarnings(as.integer(statuses$residual_cells))
 if (anyNA(expected_cells_by_sample) || any(expected_cells_by_sample < 0L)) {
@@ -263,6 +302,18 @@ if (!identical(as.integer(observed_cells_by_sample), expected_cells_by_sample)) 
     paste(differences, collapse = ", ")
   )
 }
+current_routes <- load_unknown_reference_routes(config)
+current_residual_route_labels <- lapply(sample_ids, function(sample_id) {
+  routes <- current_routes
+  route_rows <- routes[
+    routes$sample_id == sample_id &
+      tolower(routes$qc_decision) == "keep" &
+      routes$reference_route %in% c("route_other", "route_unresolved"),
+    , drop = FALSE
+  ]
+  sort(unique(as.character(route_rows$consensus_label)))
+})
+names(current_residual_route_labels) <- sample_ids
 rm(master_obj, master_sample_index)
 invisible(gc(verbose = FALSE))
 
@@ -304,6 +355,15 @@ mapping_rows <- future_lapply(seq_along(sample_ids), function(i) {
   qc_removed <- residual_qc_exclusions_for_sample(colnames(object), object$consensus_label, sample_id, qc_state)
   match_index <- match(prefixed_cells, rownames(master_metadata))
   mapped <- !is.na(match_index)
+  current_routed_residual <-
+    as.character(object$consensus_label) %in% current_residual_route_labels[[sample_id]] &
+    !qc_removed
+  if (!identical(mapped, current_routed_residual)) {
+    stop(
+      sample_id, ": the current residual route membership differs from the ",
+      "reviewed Stage-1 subset; rerun the residual subset workflow."
+    )
+  }
   if (any(qc_removed & mapped)) stop(sample_id, ": a QC-excluded cell regained a residual label.")
   if (sum(mapped) != expected_cells_by_sample[[i]]) {
     stop(
@@ -347,6 +407,8 @@ mapping_rows <- future_lapply(seq_along(sample_ids), function(i) {
       na.rm = TRUE
     ),
     PCW = pcw_values[[1]],
+    stage1_input_timestamp_refresh = stage1_timestamp_refresh,
+    stage1_input_size_refresh = stage1_input_size_refresh,
     stringsAsFactors = FALSE
   )
 }, future.seed = TRUE)
