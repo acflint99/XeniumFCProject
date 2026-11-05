@@ -255,7 +255,7 @@ main <- function() {
     "Clusters with fewer than 3 cells are explicitly marked not testable, never removed.",
     "Marker availability tables document panel omissions; gene-wise scaled DotPlot colours cannot establish absolute cross-resolution changes.",
     "Contingency tables include both source recovery and destination purity fractions; cluster numbers have no identity correspondence across resolutions.",
-    "Production cluster 6 is displayed as identity unresolved. No new RL VZ or BG identity is assigned.",
+    "Production cluster 6 is displayed as identity unresolved. No new RL VZ or Bergmann Glia identity is assigned.",
     "Inspect RL VZ, RL SVZ/UBC, glial and other lineage-marker panels together with exact transitions before choosing a resolution.",
     "No production RDS is written and no outputs become stale from running this diagnostic alone."
   ), file.path(staging, "METHODS.txt"))

@@ -13,7 +13,7 @@ residual_shared_marker_panels <- function() {
   # Exact production panel contracts, not raw exploratory review panels.
   panels <- list(
     "eCN" = rl_other_markers[["eCN"]],
-    "BG" = vz_compact_lineage_markers[["Glia"]],
+    "Bergmann Glia" = vz_compact_lineage_markers[["Glia"]],
     # Keep SOX2 with the Bergmann-glia display group. The radial-glia group
     # remains restricted to its non-overlapping structural markers.
     "Bergmann Glia" = c("SOX2", "SLC1A3", "BCAN"),
@@ -30,7 +30,7 @@ residual_shared_marker_panels <- function() {
     "OPCs" = vz_compact_lineage_markers[["OPCs"]]
   )
   attr(panels, "marker_sources") <- c(
-    "eCN" = "RL Other: eCN", "BG" = "VZ production: Glia",
+    "eCN" = "RL Other: eCN", "Bergmann Glia" = "VZ production: Glia",
     "Bergmann Glia" = "Residual display: Bergmann glia",
     "Radial Glia" = "Residual display: radial glia",
     "Maturing Purkinjes" = "VZ production: Purkinje",

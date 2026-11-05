@@ -33,7 +33,7 @@ obj <- readRDS(merged_path)
 target_clusters <- c(
   "VZPs", "Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs",
   "GABA Progenitors", "Golgi Cells", "MLIs", "iCN", 
-  "RG Progenitors", "BG", "Astrocytes/Ependyma", "Ependymal Cells", 
+  "RG Progenitors", "Bergmann Glia", "Astrocytes/Ependyma", "Ependymal Cells", 
   "OPCs", "Cycling Cells"
 )
 

@@ -22,7 +22,7 @@ rl_focused_review_markers <- list(
     "SLC17A7", "GRM4", "GABRA6", "CBLN3", "RBFOX3", "NEFM"
   ),
   "eCN" = c("MEIS2", "TBR1", "SLC17A6", "TAC1", "NEFL", "NTNG2"),
-  "BG / radial glia" = c(
+  "Bergmann glia / radial glia" = c(
     "SLC1A3", "GDF10", "TNC", "ATP1A2", "HOPX", "FABP7", "SOX9"
   ),
   "PC / GABAergic" = c(

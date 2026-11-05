@@ -13,7 +13,7 @@ corrected_broad_from_subcluster <- c(
   "RG Progenitors" = "Glia", "Cycling Glia" = "Glia",
   "Radial Glia" = "Glia", "Cycling Radial Glia" = "Glia",
   "Bergmann Glia" = "Glia", "Astroglia" = "Glia", "Ependymal Cells" = "Glia",
-  "BG" = "Glia", "BG Progenitors" = "Glia",
+  "Bergmann Glia" = "Glia", "BG Progenitors" = "Glia",
   "Astrocytes/Ependyma" = "Glia",
   "Pre-OPCs" = "OPC", "OPCs" = "OPC",
   "RL VZ" = "RL", "RL SVZ" = "RL",

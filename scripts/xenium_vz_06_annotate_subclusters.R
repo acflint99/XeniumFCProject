@@ -792,7 +792,7 @@ if (!review_is_current) {
 reviewed_label_maps <- list(
   "0.8" = c(
     "0" = "Patterning PCs",
-    "1" = "BG",
+    "1" = "Bergmann Glia",
     "2" = "Maturing PCs",
     "3" = "MLIs",
     "4" = "RG Progenitors",

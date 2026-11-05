@@ -16,7 +16,7 @@ cluster_colors <- c(
   UBC         = "#FFC48C",  # pastel peach; matches Immature UBCs
   Granule     = "#39FF14",  # neon green
   VZ          = "#FF00D4",  # cool neon pink
-  Glia        = "#8A2BE2",  # electric violet; matches BG
+  Glia        = "#8A2BE2",  # electric violet; matches Bergmann Glia
   OPC         = "#FFD700",  # neon yellow
   Meninges    = "#C9B6E4",  # pastel purple
   Vascular    = "#FF1A1A",  # harmonized vascular cells across references
@@ -257,7 +257,7 @@ vz_subcluster_order <- c(
   # Legacy resolution-0.8 taxonomy retained for compatibility with prior runs.
   "Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs",
   "GABA Interneurons",
-  "RG Progenitors", "Cycling Glia", "BG", "Astrocytes/Ependyma",
+  "RG Progenitors", "Cycling Glia", "Astrocytes/Ependyma",
   "Differentiating GCs", "eCN"
 )
 
@@ -304,7 +304,7 @@ vz_dotplot_group_identities <- list(
   ),
   "GABA" = c("GABA Progenitors", "Golgi Cells", "MLIs", "GABA Interneurons", "iCN"),
   "Glia" = c(
-    "RG Progenitors", "Cycling Glia", "BG", "Astrocytes/Ependyma",
+    "RG Progenitors", "Cycling Glia", "Bergmann Glia", "Astrocytes/Ependyma",
     "Radial Glia", "Cycling Radial Glia", "Bergmann Glia", "Astroglia",
     "Ependymal Cells"
   ),
@@ -382,7 +382,6 @@ vz_palette <- c(
   # --- Glial Lineage (blue through violet gradient) ---
   "RG Progenitors"     = "#7FBFFF", # Pastel Blue (Original Glia)
   "Cycling Glia"       = "#6868FF", # Blue-violet, distinct from Early-born PC purple
-  "BG"                 = "#8A2BE2", # Electric violet
   "Astrocytes/Ependyma"         = "#E6B3FF", # Light lavender endpoint
   "Radial Glia"        = "#7FBFFF",
   "Cycling Radial Glia" = "#6868FF",
@@ -451,7 +450,6 @@ rl_palette <- c(
   "Mature UBCs"        = "#FF7F00", # Vivid orange
   
   #"RG Progenitors"     = "#7FBFFF", # Light Blue
-  "Bergmann Glia" = "#8A2BE2", # Matches the active VZ Bergmann Glia label
   "Bergmann Glia" = "#8A2BE2", # Matches the active VZ Bergmann Glia label
   "Maturing Purkinjes" = "#0047AB", # Matches the active VZ Maturing Purkinjes label
 
@@ -525,10 +523,7 @@ rl_other_markers <- list(
   "Maturing Purkinjes" = c("CALB1", "FOXP4", "DAB1"),
   "GABA Progenitors" = c("PAX2", "GAD1", "GAD2"),
   "Microglia" = c("P2RY12", "SLCO2B1", "OLFML3"),
-  "Vascular" = c("CLDN5", "PECAM1"),
-  # Descriptive markers only: this retained category is intentionally not
-  # assigned a lineage-specific interpretation.
-  "Unresolved" = c("GRIA2", "NNAT")
+  "Vascular" = c("CLDN5", "PECAM1")
 )
 
 validate_compact_marker_panel(
@@ -537,7 +532,7 @@ validate_compact_marker_panel(
   "RL compact lineage panel", 2L, 12L
 )
 validate_compact_marker_panel(
-  rl_other_markers, rl_other_subclusters,
+  rl_other_markers, setdiff(rl_other_subclusters, "Unresolved"),
   "RL Other panel", 2L, 3L
 )
 if (!setequal(c(rl_lineage_subclusters, rl_other_subclusters), rl_subcluster_order)) {
@@ -574,7 +569,7 @@ rl_production_marker_panel <- function(identities) {
 # single Other header so the report remains readable.
 rl_merged_marker_panel <- function(identities) {
   lineage_panels <- rl_production_marker_panel(identities)
-  active_other <- intersect(rl_other_subclusters, identities)
+  active_other <- intersect(names(rl_other_markers), identities)
   if (!length(active_other)) return(lineage_panels)
   c(
     lineage_panels,
@@ -603,7 +598,7 @@ master_subcluster_order <- c(
   "Late-born Purkinjes 2", "Maturing Purkinjes",
   "Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs",
   "GABA Progenitors", "MLIs", "Golgi Cells", "GABA Interneurons", "iCN",
-  "RG Progenitors", "Cycling Glia", "BG", "BG Progenitors", "Astrocytes/Ependyma",
+  "RG Progenitors", "Cycling Glia", "BG Progenitors", "Astrocytes/Ependyma",
   "Radial Glia", "Cycling Radial Glia", "Bergmann Glia", "Astroglia", "Ependymal Cells",
   "Pre-OPCs", "OPCs",
   "RL VZ", "RL SVZ", "Immature UBCs", "Mature UBCs", "eCN",
