@@ -481,10 +481,10 @@ render_synced_rl_umaps <- function(object, active_order) {
   add_labels <- function(plot, locations, size = 4, raw_clusters = FALSE) {
     locations$label_color <- if (raw_clusters) "#333333" else unname(rl_palette[locations$label])
     if (anyNA(locations$label_color)) stop("RL UMAP label lacks a registered color.")
-    plot + ggrepel::geom_text_repel(
+    plot + ggrepel::geom_label_repel(
       data = locations,
       aes(x = label_x, y = label_y, label = label),
-      inherit.aes = FALSE, size = size, color = locations$label_color, fontface = "bold",
+      inherit.aes = FALSE, size = size, color = "black", fill = locations$label_color, fontface = "plain", label.size = 0.3,
       box.padding = if (raw_clusters) 0.25 else 0.35,
       point.padding = if (raw_clusters) 0.08 else 0.10,
       max.overlaps = Inf, segment.color = NA, max.iter = 30000, max.time = 10,
@@ -934,7 +934,8 @@ obj$RL_subcluster <- factor(as.character(obj$RL_subcluster), levels = active_rl_
 Idents(obj) <- "RL_subcluster"
 active_rl_lineage <- intersect(rl_lineage_subclusters, active_rl_order)
 active_rl_other <- intersect(rl_other_subclusters, active_rl_order)
-production_rl_other_markers <- rl_other_markers[active_rl_other]
+active_rl_other_marker_groups <- intersect(names(rl_other_markers), active_rl_other)
+production_rl_other_markers <- rl_other_markers[active_rl_other_marker_groups]
 production_rl_markers <- rl_production_marker_panel(active_rl_order)
 merged_rl_markers <- rl_merged_marker_panel(active_rl_order)
 
@@ -1025,7 +1026,7 @@ umap_label_locations <- function(object) {
 
 # Keep every label readable without changing the stored UMAP coordinates,
 # cluster assignments, or reviewed identities. This matches the VZ UMAP label
-# treatment: collision-aware labels without visible connector lines.
+# treatment: collision-aware boxed labels without visible connector lines.
 add_repelled_rl_umap_labels <- function(plot, label_locations, label_column,
                                         size = 4, raw_clusters = FALSE) {
   if (!label_column %in% colnames(label_locations)) {
@@ -1035,7 +1036,7 @@ add_repelled_rl_umap_labels <- function(plot, label_locations, label_column,
   label_locations$label_color <- if (raw_clusters) "#333333" else unname(rl_palette[label_locations$label_text])
   if (anyNA(label_locations$label_color)) stop("RL UMAP label lacks a registered color.")
   plot +
-    ggrepel::geom_text_repel(
+    ggrepel::geom_label_repel(
       data = label_locations,
       aes(
         x = label_x,
@@ -1044,8 +1045,10 @@ add_repelled_rl_umap_labels <- function(plot, label_locations, label_column,
       ),
       inherit.aes = FALSE,
       size = size,
-      color = label_locations$label_color,
-      fontface = "bold",
+      color = "black",
+      fill = label_locations$label_color,
+      fontface = "plain",
+      label.size = 0.3,
       box.padding = if (raw_clusters) 0.25 else 0.35,
       point.padding = if (raw_clusters) 0.08 else 0.10,
       max.overlaps = Inf,

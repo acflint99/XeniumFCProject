@@ -1,6 +1,5 @@
-# Collision-aware, identity-colored labels for UMAPs that display biological
-# identities. Labels have no boxes or connector lines, so the identity color
-# remains visible against the UMAP without obscuring nearby cells.
+# Collision-aware, identity-colored boxed labels for UMAPs that display
+# biological identities. Labels have a dark outline and no connector lines.
 umap_identity_label_colors <- function(labels) {
   sources <- list()
   for (name in c("subcluster_palette", "cluster_colors")) {
@@ -42,13 +41,15 @@ add_nonoverlapping_umap_labels <- function(
     FUN = stats::median
   )
   label_locations$label_color <- umap_identity_label_colors(label_locations$label)
-  plot + ggrepel::geom_text_repel(
+  plot + ggrepel::geom_label_repel(
     data = label_locations,
     ggplot2::aes(x = label_x, y = label_y, label = label),
     inherit.aes = FALSE,
     size = size,
-    color = label_locations$label_color,
-    fontface = "bold",
+    color = "black",
+    fill = label_locations$label_color,
+    fontface = "plain",
+    label.size = 0.3,
     box.padding = box_padding,
     point.padding = point_padding,
     max.overlaps = Inf,

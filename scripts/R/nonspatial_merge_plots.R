@@ -87,10 +87,11 @@ nonspatial_label_umap <- function(object, column, label_order, colors, title, se
     )
   }))
   if (anyNA(centers$label_color)) stop("Missing UMAP label color for: ", paste(centers$label[is.na(centers$label_color)], collapse = ", "))
-  p + ggrepel::geom_text_repel(
+  p + ggrepel::geom_label_repel(
     data = centers, ggplot2::aes(x = x, y = y, label = label), inherit.aes = FALSE,
     seed = seed, size = if (column == "comb_subcluster") 3.5 else 4,
-    color = centers$label_color, fontface = "bold", box.padding = 0.65, point.padding = 0.3,
+    color = "black", fill = centers$label_color, fontface = "plain", label.size = 0.3,
+    box.padding = 0.65, point.padding = 0.3,
     force = 4, max.overlaps = Inf, max.iter = 30000, max.time = 10,
     segment.color = NA
   )

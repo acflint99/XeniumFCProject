@@ -444,13 +444,15 @@ vz_umap_label_locations <- function(object) {
 
 add_vz_umap_labels <- function(plot, label_locations) {
   plot +
-    ggrepel::geom_text_repel(
+    ggrepel::geom_label_repel(
       data = label_locations,
       aes(x = x, y = y, label = VZ_subcluster),
       inherit.aes = FALSE,
       size = 4,
-      color = label_locations$label_color,
-      fontface = "bold",
+      color = "black",
+      fill = label_locations$label_color,
+      fontface = "plain",
+      label.size = 0.3,
       box.padding = 0.35,
       point.padding = 0.1,
       max.overlaps = Inf,
