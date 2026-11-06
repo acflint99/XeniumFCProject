@@ -641,6 +641,43 @@ auto_combine_stage8_sample_reports_if_complete <- function(
     )
     return(invisible(FALSE))
   }
+
+  # An array task may finish while another task is still writing its PDF, or
+  # while an older partial report remains from a failed run.  Automatic merge
+  # is opportunistic: defer rather than fail the successfully completed sample
+  # task.  The explicit dependent combine job remains responsible for strict
+  # final validation once the full array has completed.
+  input_info <- file.info(input_paths)
+  incomplete_inputs <- input_paths[is.na(input_info$size) | input_info$size < 10000L]
+  if (length(incomplete_inputs)) {
+    message(
+      branch_display, " combined report pending: ", length(incomplete_inputs),
+      " sample PDF(s) are incomplete or implausibly small."
+    )
+    return(invisible(FALSE))
+  }
+  pdfinfo_command <- Sys.which("pdfinfo")
+  if (!nzchar(pdfinfo_command)) {
+    message(branch_display, " combined report pending: pdfinfo is unavailable.")
+    return(invisible(FALSE))
+  }
+  input_pages <- vapply(
+    input_paths,
+    function(path) tryCatch(
+      pdf_page_count(path, pdfinfo_command),
+      error = function(error) NA_integer_
+    ),
+    integer(1)
+  )
+  incomplete_inputs <- input_paths[is.na(input_pages) | input_pages != pages_per_sample]
+  if (length(incomplete_inputs)) {
+    message(
+      branch_display, " combined report pending: ", length(incomplete_inputs),
+      " sample PDF(s) do not yet have the expected ", pages_per_sample,
+      " page(s)."
+    )
+    return(invisible(FALSE))
+  }
   existing_outputs <- c(output_pdf, output_manifest)[file.exists(c(output_pdf, output_manifest))]
   if (length(existing_outputs) && !overwrite) {
     message(branch_display, " combined report already exists; leaving protected output unchanged.")
@@ -662,9 +699,32 @@ auto_combine_stage8_sample_reports_if_complete <- function(
   on.exit(unlink(lock_dir, recursive = TRUE, force = TRUE), add = TRUE)
 
   # Recheck after acquiring the lock because another task may have changed the
-  # file set while this task was waiting.
+  # file set while this task was waiting. In particular, a sibling task can
+  # create a PDF between the initial readiness check and lock acquisition,
+  # but still be writing its trailer/xref table. Defer in that case so a
+  # completed sample task never fails only because auto-combination raced a
+  # sibling PDF writer.
   missing_inputs <- input_paths[!file.exists(input_paths)]
   if (length(missing_inputs)) return(invisible(FALSE))
+  input_info <- file.info(input_paths)
+  incomplete_inputs <- input_paths[is.na(input_info$size) | input_info$size < 10000L]
+  if (length(incomplete_inputs)) {
+    message(branch_display, " combined report pending: a sibling sample PDF is still incomplete.")
+    return(invisible(FALSE))
+  }
+  input_pages <- vapply(
+    input_paths,
+    function(path) tryCatch(
+      pdf_page_count(path, pdfinfo_command),
+      error = function(error) NA_integer_
+    ),
+    integer(1)
+  )
+  incomplete_inputs <- input_paths[is.na(input_pages) | input_pages != pages_per_sample]
+  if (length(incomplete_inputs)) {
+    message(branch_display, " combined report pending: a sibling sample PDF is still being finalized.")
+    return(invisible(FALSE))
+  }
   existing_outputs <- c(output_pdf, output_manifest)[file.exists(c(output_pdf, output_manifest))]
   if (length(existing_outputs) && !overwrite) return(invisible(FALSE))
 
