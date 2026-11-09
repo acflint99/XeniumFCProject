@@ -1,5 +1,9 @@
 # Project Instructions
 
+## Shell-tool preference
+
+- Do not use or recommend `rg`/ripgrep. Use portable tools such as `grep`, `find`, `sed`, and `awk` instead, including in commands intended for Cheaha.
+
 ## Project scope
 
 - Treat `README.md` as the primary guide to workflow order, expected inputs, and expected outputs, while verifying its claims against the current script before making a change.
