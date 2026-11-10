@@ -2933,27 +2933,108 @@ existing Stage-7 mapped VZ objects without modifying them and writes to
 `outputs/xenium/vz/09_purkinje_spatial_reports/`. Its dependent merge produces
 the one-page-per-sample, PCW-ordered
 `Xenium_VZ_Purkinje_AllSamples_Spatial_Report.pdf` and adjacent page manifest.
-The report uses the expanded 26-marker Purkinje panel, including CDH9, ETV1,
-and FOXP1. Plotting is estimated at 5–20 minutes per sample and approximately
+The report uses the expanded 26-marker Purkinje panel, including ETV1, FOXP1,
+and AJAP1. Plotting is estimated at 5–20 minutes per sample and approximately
 55–220 minutes for 41 samples at concurrency four;
-merging is expected to take 1–5 minutes, excluding queue wait.
+merging is expected to take 1–5 minutes, excluding queue wait. Markers absent
+from an individual Xenium assay are recorded in a per-sample availability CSV
+and omitted only from that sample's DotPlot; the report title states the number
+of assayed markers.
 
 ### VZ Purkinje spatial gene-expression PDFs
 
 `xenium_vz_09c_purkinje_expression_spatial.R` creates a separate one-page
 spatial expression PDF for every sample and each of the 26 shared Purkinje
 markers, then merges each marker's sample PDFs in numeric PCW order. The result
-is 26 protected all-sample PDFs under
-`outputs/xenium/vz/09c_purkinje_spatial_expression/`, including
-`Xenium_VZ_Purkinje_CDH9_AllSamples_SpatialFeature.pdf`,
+is 26 protected all-sample PDFs in
+`outputs/xenium/vz/09c_purkinje_spatial_expression/all_samples_pdfs/`, including
 `Xenium_VZ_Purkinje_ETV1_AllSamples_SpatialFeature.pdf`, and
 `Xenium_VZ_Purkinje_FOXP1_AllSamples_SpatialFeature.pdf`. The script reads the
 Stage-7 mapped VZ RDS files without modifying cells, labels, assays, or RDS
-objects. Per-sample plots and their merged PDFs require `--overwrite` for
-replacement. Plotting is estimated at 15–45 minutes per sample and approximately
-165–495 minutes for the 41-sample array at concurrency four; the 26 PDF merges
-should take roughly 5–15 minutes total, excluding queue wait (low confidence
-from static inspection; collect `sacct` results after the first run).
+objects. A marker absent from a sample's Xenium assay produces a clearly labeled
+"not assayed" PDF page and is recorded in that sample's marker-availability
+CSV, so each merged marker PDF retains one page per manifest sample. Per-sample
+plots use a point-size factor of 0.65 and a black background; exact zero
+expression is dark grey, low positive expression is purple, and high positive
+expression is yellow to white. `--build-scale-limits` reads the existing
+normalized Xenium data layer and records one global maximum per gene across all
+manifest samples. This does not modify an RDS, but fixes each gene's legend
+limits across samples. `xenium_vz_09d_purkinje_expression_contact_sheets.R`
+then creates one 7-by-6, PCW-ordered contact-sheet page per gene: 41 sample
+panels plus one shared legend. Individual per-sample spatial-feature PDFs remain in
+`spatial_feature_pdfs/`; all PDFs whose names include `AllSamples` (the 26 standard
+merges, 26 contact sheets, and the 26-page combined contact-sheet PDF) are written to
+`all_samples_pdfs/`. Contact sheets are protected and use the suffix
+`_AllSamples_SpatialFeature_ContactSheet.pdf`. Their protected, marker-ordered
+26-page combined PDF is
+`Xenium_VZ_Purkinje_AllGenes_AllSamples_SpatialFeature_ContactSheets.pdf`, with
+an adjacent page manifest. The scale-limit job is estimated
+at 10–45 minutes, and each contact-sheet task at 45–120 minutes (both low
+confidence from static inspection); the 26-gene array at concurrency two is
+approximately 10–26 hours wall-clock, excluding queue wait. Collect `sacct`
+results after the first run to refine these estimates.
+
+### VZ Purkinje subcluster validation
+
+`xenium_vz_10_purkinje_subcluster_validation.R` is a read-only, sample-aware
+validation stage for the five approved Purkinje subclusters. It reads each
+Stage-7 mapped VZ sample separately, retains the current `VZ_subcluster`
+labels, and writes results to
+`outputs/xenium/vz/10_purkinje_subcluster_validation/`. It produces per-sample
+subcluster counts; marker availability; within-sample target-versus-other-PC
+expression and detection differences; sample-level sign-test consistency;
+ten-nearest-neighbor spatial label homophily; an expanded reference-informed
+marker DotPlot; and a separate two-marker-per-subcluster canonical-candidate
+DotPlot. The expanded panel adds conserved Purkinje core genes (`RORA`, `PCP4`,
+`CA8`, `SKOR2`, `FOXP2`), birth-timing/patterning candidates (`TRPC3`, `TMEFF2`),
+and the existing project markers. Candidate markers are not treated as
+exclusive or as relabeling evidence: review the sample-aware validation table
+before interpreting a gene as subcluster specific. The launcher is
+`run_xenium_vz_10_purkinje_subcluster_validation.slurm`; expected runtime is
+10–20 minutes sequentially across the 41 samples, based on the 9m42s run that
+reached final output aggregation, with an 8-hour `short`-partition limit and
+128 GiB requested memory. It does not write or replace RDS objects, spatial
+coordinates, or labels.
+
+### VZ Purkinje identity guardrails
+
+`xenium_vz_10b_purkinje_identity_guardrails.R` is a separate read-only check
+for whether each mapped Purkinje subcluster retains a core Purkinje program
+while showing cross-lineage signal from RL/granule-lineage or immature-neuronal
+gene panels. It reports gene availability, per-sample/per-subcluster gene
+evidence, program scores, and the local proportion of RL/granule-lineage cells
+among each Purkinje cell's 20 nearest spatial neighbors. It additionally tests
+whether cells positive for developmental/noncanonical markers (`RELN`, `PAX6`,
+`NEUROD1`, `ZIC4`, `DCX`, `STMN2`, and `TUBB2B`) retain a same-cell core
+Purkinje signature: at least two detected core-PC genes, plus their core score
+relative to marker-negative cells from the same sample and subcluster. This is
+coexpression evidence, not a relabeling criterion. The spatial-neighbor metric
+records physical context only; it is not contamination evidence on its own.
+Outputs are written to
+`outputs/xenium/vz/10b_purkinje_identity_guardrails/`, and the report never
+alters identities or RDS files. Run it with
+`run_xenium_vz_10b_purkinje_identity_guardrails.slurm`. Expected runtime is
+10–25 minutes sequentially across the 41 samples (low confidence; based on the
+closely related stage-10 validation runtime); the launcher requests four hours
+and 128 GiB on `short`.
+
+### Immature Purkinje QC, coexpression, and representation validation
+
+`xenium_vz_10c_immature_purkinje_qc_validation.R` is a separate read-only
+follow-up for the `Immature Purkinjes` group. It conducts three sample-aware
+checks without changing cells, identities, RDS files, or QC thresholds: (1)
+within-sample comparisons of `nCount_Xenium`, `nFeature_Xenium`,
+`percent_control`, and `cell_area` when available; (2) same-cell evidence that
+Immature Purkinje cells jointly detect a broad core-Purkinje program and an
+immature-neuronal program; and (3) sample- and PCW-level representation. Broad
+core detection is reported as at least half of the assayed core genes, and the
+immature program as at least two assayed immature-program genes; these are
+transparent descriptive summaries, not new filtering criteria. Outputs are
+written to `outputs/xenium/vz/10c_immature_purkinje_qc_validation/`. Run with
+`run_xenium_vz_10c_immature_purkinje_qc_validation.slurm`. Expected runtime is
+10–25 minutes sequentially across 41 samples (low confidence; it loads the same
+per-sample RDS files as the guardrail stage), with a four-hour `short`-partition
+limit and 128 GiB requested memory.
 
 Inspect RL merge readiness with:
 
@@ -3954,6 +4035,20 @@ stage-3 branches can run independently after stage 2.
 - `xenium_vz_rl_04_spatial_integrate.R` – Seurat v5 sketch/integration workflow on the merged data;
 - `xenium_vz_rl_optional_cluster_counts.R` – optional lineage percent-abundance plots, still reading the original combined objects rather than corrected-broad objects.
 
+The focused `--purkinje-dotplot-only` mode refreshes only
+`Xenium_Purkinje_Specific_DotPlot.{tif,pdf}` and their paired `NoUnknown`
+versions from the saved processed object. It uses all 26 shared Purkinje
+markers, fails if any requested marker is absent, and does not rerun
+integration or overwrite other combined plot families.
+
+The focused `--purkinje-heatmap-only` mode writes
+`Xenium_Purkinje_Subcluster_Top10_Heatmap.{tif,pdf}`, a marker-summary CSV, and
+a manifest in `nonspatial/05_plots/`. It selects up to ten positive markers per
+approved Purkinje subcluster using the existing marker-test thresholds, testing
+only Purkinje cells and displaying at most 100 cells per subcluster. It neither
+reprocesses the merged object nor changes any labels or saved RDS files. Use
+`COMBINED_PLOTS_MODE=purkinje-heatmap` with the existing plot launcher.
+
 `xenium_vz_rl_reports.R` builds separate all-sample spatial PDF reports from
 the completed combined-subcluster and corrected-broad TIFFs, without loading
 or rewriting RDS objects. It follows the same PCW page ordering as the VZ/RL
@@ -4143,7 +4238,7 @@ The stable processed object is
 `nonspatial/05_plots/`.
 Plot-only runs verify that the input merge has not changed, and they never
 repeat normalization, PCA, Harmony, or UMAP. UMAP outputs remain TIFF-only;
-DotPlots, the marker heatmap, and violin plots are saved as TIFF and Cairo PDF.
+DotPlots and both marker heatmaps are saved as TIFF and Cairo PDF.
 The corresponding launchers are `run_xenium_vz_rl_03_nonspatial_merge.slurm`,
 `run_xenium_vz_rl_04_nonspatial_process.slurm`, and `run_xenium_vz_rl_05_nonspatial_plots.slurm`.
 For an isolated rerun from an archived merge, export
@@ -4159,7 +4254,8 @@ and 0.5–4 hours for plotting, excluding queue wait; these are low-confidence
 static estimates for the full cohort, not measured job runtimes. The existing
 launchers request 48 and 24 hours respectively.
 The plot-only stage writes 24 figure files plus
-`Xenium_Merged_plot_manifest.csv` and `Xenium_Merged_Heatmap_marker_summary.csv`. All eight plot families have an all-cell
+`Xenium_Merged_plot_manifest.csv`, `Xenium_Merged_Heatmap_marker_summary.csv`,
+and `Xenium_Merged_Subcluster_Heatmap_marker_summary.csv`. All eight plot families have an all-cell
 version and a `NoUnknown` version. UMAPs use original broad consensus labels,
 corrected broad labels, or combined subcluster labels; the batch comparison
 uses the sample manifest order and one shared legend below its two panels.
@@ -4167,17 +4263,18 @@ Original consensus assignments remain available in the original-label UMAP;
 the redundant original-consensus marker DotPlot is retired and replaced by
 the corrected-broad marker DotPlot. Existing legacy files are never deleted.
 
-The marker heatmap and signaling violins now group cells by
-`corrected_broad_label`. Heatmap marker-test thresholds, per-identity test cap
-(500), and display cap (100 cells) remain unchanged. This changes which cells
-contribute to each plotted broad group and its top marker genes; regenerate
-these figures, but no merge, integration, labels, or saved RDS needs rebuilding.
-Both heatmaps share the full-cohort marker tests/scaling and the same sampled
-known cells. Unresolved may have no qualifying positive markers: retain its
-heatmap columns, report zero markers in the marker-summary CSV and plot notes,
-and display a subtitle explaining the absent marker block. Missing markers for
-other identities and entirely empty marker results remain errors. Thresholds
-are unchanged. This explicitly supported exception fixes job 41006727, which
+The broad marker heatmap groups cells by `corrected_broad_label`; the new
+subcluster marker heatmap groups cells by `comb_subcluster`. Heatmap marker-test
+thresholds, per-identity test cap (500), and display cap (100 cells) remain
+unchanged. This changes which cells contribute to each plotted group and its
+top marker genes; regenerate these figures, but no merge, integration, labels,
+or saved RDS needs rebuilding. Each heatmap uses its own full-cohort marker
+test/scaling and sampled known cells. Unresolved (and Unknown in the
+subcluster heatmap) may have no qualifying positive markers: retain their
+heatmap columns, report zero markers in the matching marker-summary CSV and
+plot notes, and display a subtitle explaining the absent marker block. Missing
+markers for other identities and entirely empty marker results remain errors.
+Thresholds are unchanged. This explicitly supported exception fixes job 41006727, which
 failed at this check after 24 minutes 53 seconds with peak batch RSS 182.34 GiB. Cluster columns, dotplot rows/section boxes, and figure legends
 follow the broad order, with eCN immediately after Granule and Pericytes after
 Endothelial. Dotplot section boxes use their registered cluster colors.
@@ -4186,11 +4283,12 @@ UMAP labels use repulsion and expanded plotting space, with ordered keys below.
 Their final placement still needs visual inspection on the full cohort.
 
 NoUnknown UMAPs filter using their displayed label column; batch plots,
-corrected-broad DotPlots and heatmaps use corrected broad labels. The filter
+corrected-broad DotPlots, and the broad heatmap use corrected broad labels;
+the subcluster heatmap uses its combined subcluster labels. The filter
 recognizes Unknown and numbered Unknown labels, retains Unresolved, and never
-changes saved cells or embeddings. Purkinje-only and selected signaling panels
-already exclude Unknown identities, so their paired files are intentionally
-identical. The plot manifest records filenames, grouping, displayed/total
+changes saved cells or embeddings. The Purkinje-only panel already excludes
+Unknown identities, so its paired files are intentionally identical. The plot
+manifest records filenames, grouping, displayed/total
 cell counts, seed, input RDS path, and these exceptions. All-cell filenames
 retain their established names; new variants insert `_NoUnknown` before
 `_UMAP` or append it to the other stems.
@@ -4199,8 +4297,9 @@ Use `COMBINED_PLOT_OUTPUT_DIR` to render a fresh review folder while reusing the
 existing processed object. This overrides only the figure destination; the
 existing merge/processed directory overrides still work independently. See
 `scripts/NONSPATIAL_PLOT_REFRESH.md` for the safe HPC dry-run and submission.
-Allow approximately 30–90 minutes for the paired plotting job, excluding queue
-wait (low confidence: failed job 41006727 reached the end of marker testing in
+Allow approximately 1–6 hours for the paired plotting job, excluding queue
+wait (low confidence: the added combined-subcluster marker test covers more
+groups than the prior broad-only run; failed job 41006727 reached the end of marker testing in
 about 25 minutes; remaining heatmap/violin rendering time is unmeasured). The unchanged
 launcher requests 24 hours, one CPU and 600 GB. Refine this estimate using the
 completed job's accounting. The path-only dry-run should take under one minute
