@@ -104,6 +104,15 @@ if (length(features) < 500L) stop("Fewer than 500 regional Xenium variable featu
 if (!all(features %in% rownames(GetAssayData(reference, assay = "Xenium", layer = "scale.data")))) {
   stop("Regional Xenium scale.data does not contain every selected transfer feature.")
 }
+# Reprocessing intentionally scales the single-cell subset's own 2,000
+# variable features. Regional Xenium variable features need not be a subset of
+# those genes, so scale the transfer feature set before its query PCA. Without
+# this, Seurat's PCA fails when it indexes absent rows in RNA scale.data.
+query <- ScaleData(query, assay = "RNA", features = features, verbose = FALSE)
+query_scaled_features <- rownames(GetAssayData(query, assay = "RNA", layer = "scale.data"))
+if (!all(features %in% query_scaled_features)) {
+  stop("Query RNA scale.data does not contain every selected regional transfer feature after scaling.")
+}
 if ("pca" %in% Reductions(query)) query[["pca"]] <- NULL
 query <- RunPCA(query, assay = "RNA", features = features,
                 npcs = min(as.integer(config$label_transfer$dimensions), length(features) - 1L),
