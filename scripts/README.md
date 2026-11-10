@@ -2989,7 +2989,10 @@ DotPlot. The expanded panel adds conserved Purkinje core genes (`RORA`, `PCP4`,
 `CA8`, `SKOR2`, `FOXP2`), birth-timing/patterning candidates (`TRPC3`, `TMEFF2`),
 and the existing project markers. Candidate markers are not treated as
 exclusive or as relabeling evidence: review the sample-aware validation table
-before interpreting a gene as subcluster specific. The launcher is
+before interpreting a gene as subcluster specific. The canonical-candidate
+DotPlot is ordered and faceted by the proposed sequence Early-born, Immature,
+Late-born 1, Late-born 2, and Maturing so that the expected diagonal pattern is
+visually explicit. The launcher is
 `run_xenium_vz_10_purkinje_subcluster_validation.slurm`; expected runtime is
 10–20 minutes sequentially across the 41 samples, based on the 9m42s run that
 reached final output aggregation, with an 8-hour `short`-partition limit and
