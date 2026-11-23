@@ -7,6 +7,7 @@ rm(list = ls())
 suppressPackageStartupMessages(library(here))
 source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "consensus_labels.R"))
+source(here("scripts", "R", "rl_analysis_variant.R"))
 
 config <- load_pipeline_config()
 samples <- load_sample_manifest(config)
@@ -15,8 +16,11 @@ sample_ids <- samples$sample_id
 args <- commandArgs(trailingOnly = TRUE)
 valid_options <- c("--dry-run", "--overwrite")
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
+unknown_options <- unknown_options[!grepl("^--analysis-id=", unknown_options)]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
-if (any(!args %in% valid_options)) {
+analysis_id <- parse_rl_analysis_id(args)
+recognized_args <- c(valid_options, grep("^--analysis-id=", args, value = TRUE))
+if (any(!args %in% recognized_args)) {
   stop("Usage: Rscript scripts/xenium_rl_02_merge_samples.R [--dry-run|--overwrite]")
 }
 dry_run <- "--dry-run" %in% args
@@ -24,9 +28,10 @@ overwrite <- "--overwrite" %in% args
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
 
 output_root <- here(config$project$outputs_dir)
-subset_dir <- file.path(output_root, "xenium", "rl", "01_subsets", "rds")
-merged_rds_dir <- file.path(output_root, "xenium", "rl", "02_merged", "rds")
-merged_table_dir <- file.path(output_root, "xenium", "rl", "02_merged", "tables")
+branch_root <- rl_analysis_root(output_root, analysis_id)
+subset_dir <- file.path(branch_root, "01_subsets", "rds")
+merged_rds_dir <- file.path(branch_root, "02_merged", "rds")
+merged_table_dir <- file.path(branch_root, "02_merged", "tables")
 subset_names <- paste0(sample_ids, "_RLsubset.rds")
 subset_paths <- file.path(subset_dir, subset_names)
 output_path <- file.path(merged_rds_dir, "Xenium_Merged_RLSubsets.rds")
@@ -76,6 +81,8 @@ merge_manifest <- data.frame(
   configured_broad_cells = integer(length(sample_ids)),
   reference_routed_unknown_cells = integer(length(sample_ids)),
   sample_qualified_unknown_labels = character(length(sample_ids)),
+  analysis_id = character(length(sample_ids)),
+  excluded_broad_labels = character(length(sample_ids)),
   PCW = character(length(sample_ids)),
   stringsAsFactors = FALSE
 )
@@ -85,6 +92,18 @@ for (i in seq_along(sample_ids)) {
   sample_id <- sample_ids[[i]]
   message("Reading RL subset ", i, " of ", length(sample_ids), ": ", sample_id)
   obj <- readRDS(subset_paths[[i]])
+  subset_provenance <- obj@misc$regional_subset_provenance
+  subset_analysis_id <- if (is.null(subset_provenance$analysis_id)) "" else {
+    as.character(subset_provenance$analysis_id)
+  }
+  if (is.null(subset_provenance) || !identical(as.character(subset_provenance$branch), "RL") ||
+      !identical(subset_analysis_id, analysis_id)) {
+    stop(sample_id, " has missing or mismatched RL variant provenance.")
+  }
+  excluded_labels <- sort(as.character(subset_provenance$excluded_broad_labels))
+  if (identical(analysis_id, "without_ecn") && !identical(excluded_labels, "eCN")) {
+    stop(sample_id, " is not proven to exclude eCN for the without_ecn variant.")
+  }
   required_metadata <- c(
     "consensus_label", "RL_subset_reason", "unknown_reference_route",
     "unknown_reference_route_support_n", "PCW"
@@ -129,6 +148,10 @@ for (i in seq_along(sample_ids)) {
   merge_manifest$sample_qualified_unknown_labels[[i]] <- paste(
     sort(unique(as.character(obj$regional_consensus_label[expected_unknown]))),
     collapse = "|"
+  )
+  merge_manifest$analysis_id[[i]] <- analysis_id
+  merge_manifest$excluded_broad_labels[[i]] <- paste(
+    excluded_labels, collapse = "|"
   )
   merge_manifest$PCW[[i]] <- pcw_values[[1]]
 

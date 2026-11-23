@@ -24,6 +24,12 @@ cd /home/acflint/R/Projects/XeniumFCProject || exit 1
 export RENV_CONFIG_SANDBOX_ENABLED=FALSE
 
 driver_options=()
+if [[ -n "${RL_ANALYSIS_ID:-}" ]]; then
+  driver_options+=("--analysis-id=${RL_ANALYSIS_ID}")
+fi
+if [[ "${RL_EXCLUDE_ECN:-false}" == "true" ]]; then
+  driver_options+=(--exclude-ecn)
+fi
 if [[ "${RL_SUBSET_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi

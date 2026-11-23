@@ -21,6 +21,9 @@ export OPENBLAS_NUM_THREADS=1
 export XENIUM_STAGE3_CLUSTER_WORKERS="${RL_INTEGRATE_CLUSTER_WORKERS:-1}"
 
 driver_options=()
+if [[ -n "${RL_ANALYSIS_ID:-}" ]]; then
+  driver_options+=("--analysis-id=${RL_ANALYSIS_ID}")
+fi
 if [[ "${RL_INTEGRATE_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi

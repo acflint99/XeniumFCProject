@@ -14,6 +14,7 @@ source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "consensus_labels.R"))
 source(here("scripts", "R", "xenium_unknown_qc_review.R"))
 source(here("scripts", "R", "xenium_unknown_reference_routes.R"))
+source(here("scripts", "R", "rl_analysis_variant.R"))
 
 config <- load_pipeline_config()
 samples <- load_sample_manifest(config)
@@ -25,13 +26,22 @@ if (identical(args, "--list")) {
   write.table(task_map, row.names = FALSE, quote = FALSE, sep = "\t")
   quit(save = "no", status = 0L)
 }
-valid_options <- c("--dry-run", "--overwrite")
+valid_options <- c("--dry-run", "--overwrite", "--exclude-ecn")
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
+unknown_options <- unknown_options[!grepl("^--analysis-id=", unknown_options)]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
 dry_run <- "--dry-run" %in% args
 overwrite <- "--overwrite" %in% args
+exclude_ecn <- "--exclude-ecn" %in% args
+analysis_id <- parse_rl_analysis_id(args)
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
-task_args <- args[!args %in% valid_options]
+if (exclude_ecn && !nzchar(analysis_id)) {
+  stop("--exclude-ecn requires --analysis-id so the sensitivity cohort is isolated.")
+}
+if (identical(analysis_id, "without_ecn") && !exclude_ecn) {
+  stop("The without_ecn variant must be invoked with --exclude-ecn.")
+}
+task_args <- args[!args %in% c(valid_options, grep("^--analysis-id=", args, value = TRUE))]
 if (length(task_args) > 1L) {
   stop("Usage: Rscript scripts/xenium_rl_01_subset_samples.R [--dry-run|--overwrite] [TASK_ID]")
 }
@@ -46,7 +56,8 @@ if (is.na(task_id) || task_id < 1L || task_id > nrow(task_map)) {
 current_sample <- sample_ids[[task_id]]
 route_paths <- unknown_reference_route_paths(config)
 output_root <- here(config$project$outputs_dir)
-output_dir <- file.path(output_root, "xenium", "rl", "01_subsets", "rds")
+branch_root <- rl_analysis_root(output_root, analysis_id)
+output_dir <- file.path(branch_root, "01_subsets", "rds")
 output_path <- file.path(output_dir, paste0(current_sample, "_RLsubset.rds"))
 
 manifest_state <- tryCatch({
@@ -118,6 +129,9 @@ if (length(removed_labels_present)) {
 }
 
 target_labels <- unlist(config$regional_subsets$rl_broad_labels, use.names = FALSE)
+excluded_broad_labels <- if (exclude_ecn) "eCN" else character()
+target_labels <- setdiff(target_labels, excluded_broad_labels)
+if (!length(target_labels)) stop("RL variant has no configured broad labels after exclusions.")
 configured_present <- intersect(target_labels, unique(labels))
 if (!length(configured_present)) stop("No configured RL consensus labels found in ", current_sample, ".")
 missing_configured <- setdiff(target_labels, configured_present)
@@ -157,7 +171,9 @@ obj_subset@misc$whole_tissue_production_source <- list(
 )
 obj_subset@misc$regional_subset_provenance <- list(
   branch = "RL",
+  analysis_id = analysis_id,
   configured_broad_labels = target_labels,
+  excluded_broad_labels = excluded_broad_labels,
   included_unknown_identities = sort(included_unknown_labels),
   configured_broad_cells = sum(!unknown_cells),
   reference_routed_unknown_cells = sum(unknown_cells),

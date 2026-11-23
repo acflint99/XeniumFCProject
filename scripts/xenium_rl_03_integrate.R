@@ -19,6 +19,7 @@ suppressPackageStartupMessages(library(here))
 source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "rl_umap_settings.R"))
 source(here("scripts", "R", "consensus_labels.R"))
+source(here("scripts", "R", "rl_analysis_variant.R"))
 
 config <- load_pipeline_config()
 samples <- load_sample_manifest(config)
@@ -30,8 +31,11 @@ valid_options <- c(
   "--resume-checkpoint"
 )
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
+unknown_options <- unknown_options[!grepl("^--analysis-id=", unknown_options)]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
-if (any(!args %in% valid_options)) {
+analysis_id <- parse_rl_analysis_id(args)
+recognized_args <- c(valid_options, grep("^--analysis-id=", args, value = TRUE))
+if (any(!args %in% recognized_args)) {
   stop(
     "Usage: Rscript scripts/xenium_rl_03_integrate.R ",
     "[--dry-run] [--overwrite] [--plots-only] [--include-uncorrected] ",
@@ -51,16 +55,11 @@ if (resume_checkpoint && plots_only) {
   stop("--resume-checkpoint and --plots-only cannot be combined.")
 }
 
-plot_dir <- here(config$project$outputs_dir, "xenium", "rl", "03_integrated", "plots")
-rds_dir <- here(config$project$outputs_dir, "xenium", "rl", "03_integrated", "rds")
-merged_path <- here(
-  config$project$outputs_dir, "xenium", "rl", "02_merged", "rds",
-  "Xenium_Merged_RLSubsets.rds"
-)
-merge_manifest_path <- here(
-  config$project$outputs_dir, "xenium", "rl", "02_merged", "tables",
-  "Xenium_Merged_RLSubsets_manifest.csv"
-)
+branch_root <- rl_analysis_root(here(config$project$outputs_dir), analysis_id)
+plot_dir <- file.path(branch_root, "03_integrated", "plots")
+rds_dir <- file.path(branch_root, "03_integrated", "rds")
+merged_path <- file.path(branch_root, "02_merged", "rds", "Xenium_Merged_RLSubsets.rds")
+merge_manifest_path <- file.path(branch_root, "02_merged", "tables", "Xenium_Merged_RLSubsets_manifest.csv")
 res_list <- c(0.5, 0.8, 1)
 output_path <- file.path(rds_dir, "Xenium_RL_integrated.rds")
 checkpoint_path <- file.path(rds_dir, "Xenium_RL_precluster_checkpoint.rds")
@@ -89,10 +88,16 @@ manifest_values_valid <- FALSE
 if (file.exists(merge_manifest_path)) {
   merge_manifest_preview <- read.csv(merge_manifest_path, stringsAsFactors = FALSE)
   manifest_rows <- nrow(merge_manifest_preview)
-  manifest_columns_match <- all(c(
+  required_manifest_columns <- c(
     "sample_id", "input_path", "cells", "configured_broad_cells",
     "reference_routed_unknown_cells", "sample_qualified_unknown_labels", "PCW"
-  ) %in% names(merge_manifest_preview))
+  )
+  if (nzchar(analysis_id)) {
+    required_manifest_columns <- c(
+      required_manifest_columns, "analysis_id", "excluded_broad_labels"
+    )
+  }
+  manifest_columns_match <- all(required_manifest_columns %in% names(merge_manifest_preview))
   manifest_ids_match <- "sample_id" %in% names(merge_manifest_preview) &&
     setequal(as.character(merge_manifest_preview$sample_id), sample_ids)
   if (manifest_columns_match) {
@@ -101,7 +106,18 @@ if (file.exists(merge_manifest_path)) {
     manifest_broad <- suppressWarnings(as.numeric(merge_manifest_preview$configured_broad_cells))
     manifest_unknown <- suppressWarnings(as.numeric(merge_manifest_preview$reference_routed_unknown_cells))
     manifest_qualified <- as.character(merge_manifest_preview$sample_qualified_unknown_labels)
-    manifest_values_valid <- all(is.finite(manifest_cells) & manifest_cells > 0) &&
+    manifest_analysis_ids_match <- if (nzchar(analysis_id)) {
+      all(as.character(merge_manifest_preview$analysis_id) == analysis_id)
+    } else {
+      TRUE
+    }
+    manifest_exclusion_matches <- if (identical(analysis_id, "without_ecn")) {
+      all(as.character(merge_manifest_preview$excluded_broad_labels) == "eCN")
+    } else {
+      TRUE
+    }
+    manifest_values_valid <- manifest_analysis_ids_match && manifest_exclusion_matches &&
+      all(is.finite(manifest_cells) & manifest_cells > 0) &&
       all(is.finite(manifest_broad) & manifest_broad >= 0) &&
       all(is.finite(manifest_unknown) & manifest_unknown >= 0) &&
       all(manifest_broad + manifest_unknown == manifest_cells) &&
