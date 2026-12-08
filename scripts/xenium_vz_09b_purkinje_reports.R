@@ -54,7 +54,10 @@ sample_id <- sample_ids[[task_id]]
 input_path <- file.path(output_root, "xenium", "vz", "07_mapped", "rds", paste0(sample_id, "_VZ_QC_Subclusters.rds"))
 sample_dir <- file.path(output_base, sample_id)
 output_stem <- paste0(sample_id, "_VZ_Purkinje")
-output_paths <- file.path(sample_dir, paste0(output_stem, c("_cluster_counts.csv", "_Spatial_Report.pdf")))
+output_paths <- file.path(sample_dir, paste0(
+  output_stem,
+  c("_cluster_counts.csv", "_marker_availability.csv", "_Spatial_Report.pdf")
+))
 if (dry_run) {
   compact_dry_run(
     paste0("VZ Purkinje report task ", task_id, "/", length(sample_ids), " [", sample_id, "]"),
@@ -75,11 +78,23 @@ if (length(missing_outputs)) stop("VZ Purkinje report did not create:\n- ", past
 pdf_size <- file.info(output_paths[grepl("\\.pdf$", output_paths)])$size
 if (is.na(pdf_size) || pdf_size < 10000L) stop("VZ Purkinje report PDF is empty or implausibly small.")
 message("Completed VZ Purkinje spatial report for ", sample_id, ".")
-auto_combine_stage8_sample_reports_if_complete(
-  page_map = build_stage8_pcw_page_map(config, samples),
-  report_root = output_base,
-  branch = "VZ",
-  report_label = "VZ_Purkinje",
-  overwrite = overwrite,
-  pages_per_sample = 1L
+# Array tasks can finish while another task is still closing an overwritten PDF.
+# Defer a transient automatic-merge error to the explicit dependent --combine job
+# rather than marking an otherwise valid per-sample report task as failed.
+tryCatch(
+  auto_combine_stage8_sample_reports_if_complete(
+    page_map = build_stage8_pcw_page_map(config, samples),
+    report_root = output_base,
+    branch = "VZ",
+    report_label = "VZ_Purkinje",
+    overwrite = overwrite,
+    pages_per_sample = 1L
+  ),
+  error = function(error) {
+    message(
+      "VZ Purkinje automatic merge deferred: ", conditionMessage(error),
+      "\nRun the dependent --combine job after the array completes."
+    )
+    invisible(FALSE)
+  }
 )

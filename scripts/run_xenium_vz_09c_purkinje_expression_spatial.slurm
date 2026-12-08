@@ -23,6 +23,13 @@ if [[ "${VZ_PURKINJE_EXPRESSION_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi
 case "${plot_mode}" in
+  build-scale-limits)
+    if [[ "${SLURM_ARRAY_TASK_COUNT:-1}" -ne 1 ]]; then
+      echo "VZ Purkinje expression scale-limit mode must be submitted with --array=1." >&2
+      exit 2
+    fi
+    Rscript --max-ppsize=500000 scripts/xenium_vz_09c_purkinje_expression_spatial.R --build-scale-limits "${driver_options[@]}"
+    ;;
   samples)
     Rscript --max-ppsize=500000 scripts/xenium_vz_09c_purkinje_expression_spatial.R "${driver_options[@]}" "${SLURM_ARRAY_TASK_ID}"
     ;;
@@ -34,7 +41,7 @@ case "${plot_mode}" in
     Rscript --max-ppsize=500000 scripts/xenium_vz_09c_purkinje_expression_spatial.R --combine "${driver_options[@]}"
     ;;
   *)
-    echo "VZ_PURKINJE_EXPRESSION_MODE must be 'samples' or 'combine'; received '${plot_mode}'." >&2
+    echo "VZ_PURKINJE_EXPRESSION_MODE must be 'build-scale-limits', 'samples', or 'combine'; received '${plot_mode}'." >&2
     exit 2
     ;;
 esac

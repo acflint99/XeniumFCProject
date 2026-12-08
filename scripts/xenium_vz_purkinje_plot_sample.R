@@ -79,13 +79,13 @@ generate_purkinje_spatial_report <- function(sample_id, input_rds_path, base_plo
   )
   Idents(obj) <- "purkinje_subcluster_display"
   purkinje_markers <- vz_compact_lineage_markers[["Purkinje"]]
-  missing_markers <- setdiff(purkinje_markers, rownames(obj[["Xenium"]]))
-  if (length(missing_markers)) {
-    stop(sample_id, " Xenium assay lacks Purkinje marker gene(s): ", paste(missing_markers, collapse = ", "))
+  available_markers <- purkinje_markers[purkinje_markers %in% rownames(obj[["Xenium"]])]
+  if (!length(available_markers)) {
+    stop(sample_id, " Xenium assay lacks every requested Purkinje marker gene.")
   }
   p_dot <- workflow_dotplot(
     obj,
-    features = list(Purkinje = purkinje_markers),
+    features = list(Purkinje = available_markers),
     assay = "Xenium",
     idents = rev(sample_purkinje_order),
     cols = c("lightgrey", "red"),
@@ -98,7 +98,8 @@ generate_purkinje_spatial_report <- function(sample_id, input_rds_path, base_plo
       axis.text.x = element_text(size = 12, face = "italic"),
       axis.text.y = element_text(size = 12, face = "plain")
     ) +
-    ggtitle(paste(sample_id, "Purkinje Markers"))
+    ggtitle(paste0(sample_id, " Purkinje Markers (", length(available_markers), "/",
+                   length(purkinje_markers), " assayed)"))
   p_dot <- patchwork::wrap_elements(full = workflow_dotplot_grob(
     p_dot, strip_colors = c(Purkinje = unname(cluster_colors[["Purkinje"]]))
   ))
@@ -116,12 +117,24 @@ generate_purkinje_spatial_report <- function(sample_id, input_rds_path, base_plo
   counts <- counts[counts$Freq > 0L, , drop = FALSE]
   names(counts)[names(counts) == "Freq"] <- "cell_count"
   write.csv(counts, file.path(sample_plot_dir, paste0(output_stem, "_cluster_counts.csv")), row.names = FALSE)
+  marker_availability <- data.frame(
+    sample_id = sample_id,
+    gene = purkinje_markers,
+    assay_present = purkinje_markers %in% available_markers,
+    stringsAsFactors = FALSE
+  )
+  write.csv(
+    marker_availability,
+    file.path(sample_plot_dir, paste0(output_stem, "_marker_availability.csv")),
+    row.names = FALSE
+  )
   save_spatial_report_pdf(
     p_report,
     file.path(sample_plot_dir, paste0(output_stem, "_Spatial_Report.pdf"))
   )
   message("Finished Purkinje report: ", sample_id)
-  rm(obj, spatial_data, p_global_report, p_facet_report, p_dot, p_report, counts)
+  rm(obj, spatial_data, p_global_report, p_facet_report, p_dot, p_report, counts,
+     marker_availability)
   gc()
 }
 

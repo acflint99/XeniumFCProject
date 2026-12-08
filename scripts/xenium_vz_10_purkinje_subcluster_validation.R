@@ -20,20 +20,41 @@ pc_groups <- c(
 marker_sets <- list(
   "Purkinje core" = c("RORA", "PCP4", "CA8", "CALB1", "ITPR1", "SKOR2", "DAB1", "FOXP2"),
   "Birth timing / patterning" = c("PTGER3", "FOXP1", "FOXP4", "EBF1", "EBF2", "EN1", "NDNF", "TRPC3", "TMEFF2", "ETV1", "RORB"),
-  "Differentiation / connectivity" = c("PCDH10", "EPHA4", "AJAP1", "NXPH4", "NELL1", "VSTM2L", "CNTNAP4", "KCNC3", "NEFL", "BCL11A", "NPTX2", "RFTN1")
+  "Differentiation / connectivity" = c("PCDH10", "EPHA4", "AJAP1", "NXPH4", "NELL1", "VSTM2L", "CNTNAP4", "KCNC3", "NEFL", "BCL11A", "NPTX2", "RFTN1"),
+  "Immature neuronal state" = c("DCX", "STMN2", "TUBB2B")
 )
+# This lean primary panel uses the best current marker pair for each group.
+# It is descriptive rather than a relabeling rule: the expanded panel below
+# retains weaker and shared candidates for transparent review.
 canonical_candidates <- list(
   "Early-born Purkinjes" = c("PTGER3", "FOXP1"),
-  "Immature Purkinjes" = c("FOXP4", "DAB1"),
-  "Late-born Purkinjes 1" = c("EBF2", "NDNF"),
+  "Immature Purkinjes" = c("FOXP4", "DCX"),
+  # VSTM2L is a Purkinje-associated gene; its placement here is driven by the
+  # reproducible Late-born 1 enrichment in this dataset, not a claim of an
+  # established subtype-specific marker in the published literature.
+  "Late-born Purkinjes 1" = c("EBF2", "VSTM2L"),
   "Late-born Purkinjes 2" = c("EN1", "PCDH10"),
-  "Maturing Purkinjes" = c("CALB1", "NXPH4")
+  "Maturing Purkinjes" = c("NXPH4", "NELL1")
 )
 marker_genes <- unique(unlist(marker_sets, use.names = FALSE))
 canonical_genes <- unique(unlist(canonical_candidates, use.names = FALSE))
 canonical_gene_order <- unlist(canonical_candidates, use.names = FALSE)
 canonical_gene_groups <- rep(names(canonical_candidates), lengths(canonical_candidates))
 names(canonical_gene_groups) <- canonical_gene_order
+# The expanded review panel keeps every marker, but orders them as core identity
+# followed by the same developmental sequence as the primary panel, then the
+# unresolved/secondary candidates. This prevents broad markers from visually
+# masquerading as a defining subcluster pair.
+expanded_gene_order <- c(
+  "RORA", "PCP4", "CA8", "CALB1", "ITPR1", "SKOR2", "DAB1", "FOXP2",
+  "PTGER3", "FOXP1", "RORB", "TMEFF2",
+  "FOXP4", "DCX", "STMN2", "TUBB2B",
+  "EBF2", "VSTM2L", "EBF1", "NDNF",
+  "EN1", "PCDH10", "AJAP1", "EPHA4", "NPTX2", "ETV1",
+  "NXPH4", "NELL1",
+  "TRPC3", "CNTNAP4", "KCNC3", "NEFL", "BCL11A", "RFTN1"
+)
+if (!setequal(expanded_gene_order, marker_genes)) stop("Expanded Purkinje marker order does not cover the configured marker panel.")
 
 args <- commandArgs(trailingOnly = TRUE)
 valid_options <- c("--dry-run", "--overwrite")
@@ -247,6 +268,10 @@ make_dotplot <- function(frame, title, subtitle, gene_order = NULL, gene_groups 
   aggregate_frame$scaled_expression <- ave(aggregate_frame$avg_expression, aggregate_frame$gene, FUN = function(x) {
     if (length(unique(x)) < 2L || stats::sd(x) == 0) rep(0, length(x)) else pmax(-2.5, pmin(2.5, as.numeric(scale(x))))
   })
+  if (!is.null(gene_groups)) {
+    if (is.null(names(gene_groups)) || !all(gene_order %in% names(gene_groups))) stop("DotPlot gene groups must be a named vector covering the requested gene order.")
+    aggregate_frame$candidate_group <- factor(unname(gene_groups[as.character(aggregate_frame$gene)]), levels = pc_groups)
+  }
   plot <- ggplot2::ggplot(aggregate_frame, ggplot2::aes(gene, VZ_subcluster)) +
     ggplot2::geom_point(ggplot2::aes(size = pct_expression, colour = scaled_expression)) +
     ggplot2::scale_size_continuous(name = "Percent expressed", range = c(0, 7), labels = scales::percent) +
@@ -254,17 +279,16 @@ make_dotplot <- function(frame, title, subtitle, gene_order = NULL, gene_groups 
     ggplot2::labs(title = title, subtitle = subtitle, x = NULL, y = NULL) +
     ggplot2::theme_classic(base_size = 12) + ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1), legend.position = "top")
   if (!is.null(gene_groups)) {
-    if (is.null(names(gene_groups)) || !all(gene_order %in% names(gene_groups))) stop("DotPlot gene groups must be a named vector covering the requested gene order.")
-    aggregate_frame$candidate_group <- factor(unname(gene_groups[as.character(aggregate_frame$gene)]), levels = pc_groups)
     plot <- plot + ggplot2::facet_grid(. ~ candidate_group, scales = "free_x", space = "free_x") +
       ggplot2::theme(strip.background = ggplot2::element_rect(fill = "grey92", colour = "grey45"), strip.text.x = ggplot2::element_text(face = "bold"), panel.spacing.x = grid::unit(0.22, "lines"))
   }
   plot
 }
 expanded_plot <- make_dotplot(enrichment[enrichment$gene %in% marker_genes, , drop = FALSE],
-                              "Expanded Purkinje marker panel", "Pooled, sample-weighted summary; colors compare subclusters within each gene.")
+                              "Expanded Purkinje marker review panel", "Core-PC genes first, followed by the developmental sequence and unresolved secondary candidates; colors compare subclusters within each gene.",
+                              gene_order = expanded_gene_order)
 canonical_plot <- make_dotplot(enrichment[enrichment$gene %in% canonical_genes, , drop = FALSE],
-                               "Purkinje subcluster canonical-candidate markers", "Ordered by proposed developmental subcluster; candidates require sample-aware validation and are not assumed exclusive.",
+                               "Purkinje subcluster primary marker panel", "Evidence-led pairs are ordered by developmental subcluster; Immature markers represent a developmental state, not a discrete lineage.",
                                gene_order = canonical_gene_order, gene_groups = canonical_gene_groups)
 abundance_frame <- counts[is.finite(counts$cells) & counts$cells > 0L &
                             is.finite(counts$fraction_of_purkinje_cells), , drop = FALSE]
@@ -274,17 +298,27 @@ if (any(!is.finite(abundance_frame$PCW_numeric))) {
   stop("Cannot plot Purkinje abundance by age; PCW values are not numeric PCW labels: ",
        paste(sort(unique(abundance_frame$PCW[!is.finite(abundance_frame$PCW_numeric)])), collapse = ", "))
 }
-pcw_breaks <- sort(unique(abundance_frame$PCW_numeric))
-abundance_plot <- ggplot2::ggplot(abundance_frame, ggplot2::aes(PCW_numeric, fraction_of_purkinje_cells, colour = VZ_subcluster)) +
-  ggplot2::geom_point(position = ggplot2::position_jitter(width = 0.10, height = 0), alpha = 0.80, size = 2) +
-  ggplot2::scale_colour_manual(values = vz_palette[pc_groups], breaks = pc_groups) +
-  ggplot2::scale_x_continuous(breaks = pcw_breaks, labels = paste0("PCW", pcw_breaks)) +
+# Pooling is deliberately done after sample-level counting. Each bar therefore
+# represents the composition of all mapped Purkinje cells from one PCW, not a
+# dot-level display of individual samples.
+abundance_by_age <- stats::aggregate(cells ~ PCW_numeric + VZ_subcluster, data = abundance_frame, FUN = sum)
+age_totals <- stats::aggregate(cells ~ PCW_numeric, data = abundance_by_age, FUN = sum)
+names(age_totals)[[2]] <- "total_purkinje_cells"
+abundance_by_age <- merge(abundance_by_age, age_totals, by = "PCW_numeric", all.x = TRUE, sort = FALSE)
+abundance_by_age$fraction_of_purkinje_cells <- abundance_by_age$cells / abundance_by_age$total_purkinje_cells
+samples_per_age <- stats::aggregate(sample_id ~ PCW_numeric, data = abundance_frame[abundance_frame$cells > 0, , drop = FALSE], FUN = function(x) length(unique(x)))
+names(samples_per_age)[[2]] <- "samples"
+abundance_by_age <- merge(abundance_by_age, samples_per_age, by = "PCW_numeric", all.x = TRUE, sort = FALSE)
+abundance_by_age$PCW_label <- factor(paste0("PCW", abundance_by_age$PCW_numeric, "\n(n=", abundance_by_age$samples, ")"), levels = paste0("PCW", sort(unique(abundance_by_age$PCW_numeric)), "\n(n=", samples_per_age$samples[match(sort(unique(abundance_by_age$PCW_numeric)), samples_per_age$PCW_numeric)], ")"))
+abundance_plot <- ggplot2::ggplot(abundance_by_age, ggplot2::aes(PCW_label, fraction_of_purkinje_cells, fill = VZ_subcluster)) +
+  ggplot2::geom_col(width = 0.82, colour = "white", linewidth = 0.15) +
+  ggplot2::scale_fill_manual(values = vz_palette[pc_groups], breaks = pc_groups) +
   ggplot2::scale_y_continuous(labels = scales::percent) +
-  ggplot2::labs(title = "Purkinje subcluster abundance by sample age",
-                subtitle = "Each point is one sample; fractions are within that sample's mapped Purkinje cells.",
-                x = "Post-conception week", y = "Fraction of Purkinje cells", colour = NULL) +
+  ggplot2::labs(title = "Purkinje subcluster composition by age",
+                subtitle = "Each stacked bar pools mapped Purkinje cells across samples at that PCW; n is the number of samples contributing.",
+                x = "Post-conception week", y = "Fraction of pooled Purkinje cells", fill = NULL) +
   ggplot2::theme_classic(base_size = 12) +
-  ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1))
+  ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 0, hjust = 0.5))
 homophily_plot <- ggplot2::ggplot(homophily, ggplot2::aes(VZ_subcluster, excess_same_label_neighbor_fraction, colour = VZ_subcluster)) +
   ggplot2::geom_hline(yintercept = 0, linetype = 2) + ggplot2::geom_boxplot(outlier.shape = NA, alpha = 0.25) + ggplot2::geom_jitter(width = 0.12, alpha = 0.7) +
   ggplot2::scale_colour_manual(values = vz_palette[pc_groups], guide = "none") + ggplot2::labs(title = "Spatial label homophily within each sample", subtitle = "Ten nearest Purkinje neighbors; values above zero exceed random mixing at the observed sample composition.", x = NULL, y = "Excess same-label neighbor fraction") + ggplot2::theme_classic(base_size = 12) + ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 30, hjust = 1))
@@ -292,8 +326,8 @@ homophily_plot <- ggplot2::ggplot(homophily, ggplot2::aes(VZ_subcluster, excess_
 dir.create(table_dir, recursive = TRUE, showWarnings = FALSE); dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
 ggplot2::ggsave(output_paths[[9]], expanded_plot, device = grDevices::cairo_pdf, width = 18, height = 6, limitsize = FALSE)
 Cairo::CairoTIFF(output_paths[[10]], width = 18, height = 6, units = "in", res = 600); print(expanded_plot); grDevices::dev.off()
-ggplot2::ggsave(output_paths[[11]], canonical_plot, device = grDevices::cairo_pdf, width = 10, height = 5, limitsize = FALSE)
-Cairo::CairoTIFF(output_paths[[12]], width = 10, height = 5, units = "in", res = 600); print(canonical_plot); grDevices::dev.off()
+ggplot2::ggsave(output_paths[[11]], canonical_plot, device = grDevices::cairo_pdf, width = 18, height = 6, limitsize = FALSE)
+Cairo::CairoTIFF(output_paths[[12]], width = 18, height = 6, units = "in", res = 600); print(canonical_plot); grDevices::dev.off()
 grDevices::cairo_pdf(output_paths[[13]], width = 14, height = 9, onefile = TRUE)
 print(expanded_plot); print(canonical_plot); print(abundance_plot); if (nrow(homophily)) print(homophily_plot); grDevices::dev.off()
 write.csv(availability, output_paths[[1]], row.names = FALSE)
