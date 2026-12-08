@@ -1,9 +1,9 @@
 #!/bin/bash
 # Reprocess VZ/RL single-cell subsets and render Clustree review outputs.
-# Expected runtime: 2-7 h/task, 4-14 h total at sequential array concurrency.
+# Expected runtime: 2-7 h/task, approximately 2-7 h wall-clock at two-task concurrency.
 
 #SBATCH --job-name=SC_RegClustree
-#SBATCH --array=1-2%1
+#SBATCH --array=1-2%2
 #SBATCH --output=/home/acflint/R/Projects/XeniumFCProject/logs/%x_%A_%a.out
 #SBATCH --error=/home/acflint/R/Projects/XeniumFCProject/logs/%x_%A_%a.err
 #SBATCH --time=08:00:00

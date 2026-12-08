@@ -50,7 +50,14 @@ if (any(!valid) || file.exists(out)) {
 }
 summary_out <- sub("\\.[Rr][Dd][Ss]$", "_label_counts.tsv", out)
 if (identical(summary_out, out)) summary_out <- paste0(out, "_label_counts.tsv")
-if (file.exists(summary_out)) stop("Refusing to overwrite existing summary: ", summary_out)
+reference_balance_out <- sub("_label_counts\\.tsv$", "_reference_label_counts.tsv", summary_out)
+if (identical(reference_balance_out, summary_out)) {
+  reference_balance_out <- paste0(summary_out, "_reference_label_counts.tsv")
+}
+if (file.exists(summary_out) || file.exists(reference_balance_out)) {
+  stop("Refusing to overwrite existing summary: ",
+       paste(c(summary_out, reference_balance_out)[file.exists(c(summary_out, reference_balance_out))], collapse = "; "))
+}
 paths <- c(query = query_path, xenium_source = source_path)
 cat("Region:", region, "\nSingle-cell query:", query_path, "\nXenium regional source:", source_path,
     "\nOutput:", out, "\n")
@@ -95,6 +102,29 @@ if (!length(reference_keep)) stop("Regional Xenium source has no nonblank ", lab
 reference <- subset(reference, cells = reference_keep)
 reference_labels <- trimws(as.character(reference[[label_column, drop = TRUE]]))
 if (length(unique(reference_labels)) < 2L) stop("Regional source must contain at least two ", label_column, " labels.")
+reference_cells_before_cap <- ncol(reference)
+reference_full_counts <- as.data.frame(table(reference_label = reference_labels), stringsAsFactors = FALSE)
+names(reference_full_counts)[[2]] <- "cells_before_cap"
+reference_cap <- as.integer(config$label_transfer$reference_cells_per_identity)
+if (length(reference_cap) != 1L || is.na(reference_cap) || reference_cap < 1L) {
+  stop("config label_transfer.reference_cells_per_identity must be a positive integer.")
+}
+# A full VZ/RL Xenium regional reference has ~1 million cells. Use the
+# project's configured, identity-balanced cap so anchor construction remains
+# tractable and common subclusters cannot dominate the reference.
+Idents(reference) <- reference_labels
+set.seed(as.integer(config$runtime$random_seed))
+reference <- subset(reference, downsample = reference_cap)
+reference_labels <- trimws(as.character(reference[[label_column, drop = TRUE]]))
+reference_sampled_counts <- as.data.frame(table(reference_label = reference_labels), stringsAsFactors = FALSE)
+names(reference_sampled_counts)[[2]] <- "cells_used_for_transfer"
+reference_balance <- merge(reference_full_counts, reference_sampled_counts,
+                           by = "reference_label", all = TRUE, sort = TRUE)
+reference_balance$cells_before_cap[is.na(reference_balance$cells_before_cap)] <- 0L
+reference_balance$cells_used_for_transfer[is.na(reference_balance$cells_used_for_transfer)] <- 0L
+reference_balance$cells_before_cap <- as.integer(reference_balance$cells_before_cap)
+reference_balance$cells_used_for_transfer <- as.integer(reference_balance$cells_used_for_transfer)
+invisible(gc(verbose = FALSE))
 if (!all(c("data", "scale.data") %in% Layers(reference[["Xenium"]]))) {
   stop("Regional Xenium source must retain normalized data and scale.data.")
 }
@@ -122,7 +152,8 @@ dims <- seq_len(min(
 ))
 if (length(dims) < 2L) stop("Fewer than two usable PCs for regional transfer.")
 message("Region ", region, ": query cells=", ncol(query), "; source cells=", ncol(reference),
-        "; labels=", length(unique(reference_labels)), "; features=", length(features), "; PCs=", length(dims))
+        " (capped from ", reference_cells_before_cap, "; cap=", reference_cap, "), labels=",
+        length(unique(reference_labels)), "; features=", length(features), "; PCs=", length(dims))
 anchors <- FindTransferAnchors(
   reference = reference, query = query, normalization.method = "LogNormalize", reduction = "rpca",
   reference.reduction = "pca", features = features, dims = dims,
@@ -142,7 +173,9 @@ if (!prediction_column %in% colnames(query[[]])) stop("TransferData did not prod
 query@misc[[paste0("xenium_", tolower(region), "_subcluster_transfer")]] <- list(
   region = region, broad_query_labels = regional_broad_labels, reference_rds = normalizePath(source_path),
   reference_label_column = label_column, query_source_rds = normalizePath(query_path),
-  query_cells = ncol(query), reference_cells = ncol(reference), transfer_features = length(features),
+  query_cells = ncol(query), reference_cells_before_cap = reference_cells_before_cap,
+  reference_cells = ncol(reference), reference_cells_per_identity_cap = reference_cap,
+  transfer_features = length(features),
   dimensions = length(dims), k_anchor = as.integer(config$label_transfer$k_anchor),
   k_score = as.integer(config$label_transfer$k_score), k_weight = as.integer(config$label_transfer$k_weight),
   random_seed = as.integer(config$runtime$random_seed), created_at = format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z")
@@ -152,5 +185,7 @@ names(label_counts)[[2]] <- "cell_count"
 dir.create(dirname(out), recursive = TRUE, showWarnings = FALSE)
 saveRDS(query, out)
 write.table(label_counts, summary_out, row.names = FALSE, quote = FALSE, sep = "\t")
+write.table(reference_balance, reference_balance_out, row.names = FALSE, quote = FALSE, sep = "\t")
 cat("Wrote ", region, "-subset annotated single-cell object: ", out,
-    "\nWrote regional label counts: ", summary_out, "\n", sep = "")
+    "\nWrote regional label counts: ", summary_out,
+    "\nWrote sampled-reference label counts: ", reference_balance_out, "\n", sep = "")

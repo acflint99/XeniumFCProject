@@ -1,9 +1,9 @@
 #!/bin/bash
-# Sequential VZ/RL Xenium subcluster transfer onto broad-label-selected
+# Concurrent VZ/RL Xenium subcluster transfer onto broad-label-selected
 # single-cell query subsets. Expected 0.5-4 h/task (low confidence).
 
 #SBATCH --job-name=XenToSC_RegSub
-#SBATCH --array=1-2%1
+#SBATCH --array=1-2%2
 #SBATCH --output=/home/acflint/R/Projects/XeniumFCProject/logs/%x_%A_%a.out
 #SBATCH --error=/home/acflint/R/Projects/XeniumFCProject/logs/%x_%A_%a.err
 #SBATCH --time=12:00:00

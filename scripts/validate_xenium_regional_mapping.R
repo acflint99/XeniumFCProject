@@ -4,9 +4,12 @@
 suppressPackageStartupMessages(library(here))
 here::i_am("scripts/validate_xenium_regional_mapping.R")
 source(here("scripts", "R", "config.R"))
+source(here("scripts", "R", "rl_analysis_variant.R"))
 config <- load_pipeline_config()
 sample_ids <- as.character(load_sample_manifest(config)$sample_id)
 args <- commandArgs(trailingOnly = TRUE)
+analysis_id <- parse_rl_analysis_id(args)
+args <- args[!grepl("^--analysis-id=", args)]
 branches <- if (length(args)) toupper(args) else c("VZ", "RL", "RESIDUAL")
 if (any(!branches %in% c("VZ", "RL", "RESIDUAL")) || anyDuplicated(branches)) {
   stop("Usage: Rscript --max-ppsize=500000 scripts/validate_xenium_regional_mapping.R [VZ RL RESIDUAL]")
@@ -20,9 +23,10 @@ for (branch in branches) {
     label_path <- file.path(root, region, "05_subclusters", "tables", "Xenium_Residual_Subcluster_Labels.csv")
     count_column <- "mapped_residual_cells"
   } else {
-    manifest_path <- file.path(root, region, "07_mapped", "rds", paste0("Xenium_", branch, "_Mapping_manifest.csv"))
-    master_path <- file.path(root, region, "06_subclusters", "rds", paste0("Xenium_", branch, "_subclusters.rds"))
-    label_path <- file.path(root, region, "06_subclusters", "tables", paste0("Xenium_", branch, "_subcluster_labels.csv"))
+    branch_root <- if (branch == "RL") rl_analysis_root(here(config$project$outputs_dir), analysis_id) else file.path(root, region)
+    manifest_path <- file.path(branch_root, "07_mapped", "rds", paste0("Xenium_", branch, "_Mapping_manifest.csv"))
+    master_path <- file.path(branch_root, "06_subclusters", "rds", paste0("Xenium_", branch, "_subclusters.rds"))
+    label_path <- file.path(branch_root, "06_subclusters", "tables", paste0("Xenium_", branch, "_subcluster_labels.csv"))
     count_column <- paste0("mapped_", region, "_cells")
   }
   required_files <- c(manifest_path, master_path, label_path)
@@ -47,24 +51,25 @@ for (branch in branches) {
   }
   if (branch == "VZ") {
     approved <- c(
-      "Early-born Purkinjes", "MLIs", "Radial Glia", "Bergmann Glia", "Astroglia",
-      "Immature Purkinjes", "Immature Neurons", "Late-born Purkinjes 1",
-      "Late-born Purkinjes 2", "GABA Progenitors", "Cycling Radial Glia", "iCN",
-      "Golgi Cells", "Maturing Purkinjes", "RL VZ", "Pre-OPCs", "Cycling Progenitors",
-      "VZPs", "OPCs", "Cycling Progenitors", "Ependymal Cells", "Mature UBCs",
-      "Cycling VZPs", "Immature Purkinjes", "Unresolved"
+      "Patterning Purkinjes", "Bergmann Glia", "Radial Glia", "GABA Progenitors",
+      "Early-born Purkinjes", "Astroglia", "Maturing Purkinjes", "Cycling Progenitors",
+      "iCN", "Golgi Cells", "Late-born Purkinjes 1", "Immature Purkinjes",
+      "Cycling Progenitors", "MLIs", "Pre-OPCs", "Late-born Purkinjes 2", "VZPs",
+      "RL VZ", "OPCs", "Ependymal Cells", "Immature UBCs", "Cycling Progenitors",
+      "Mature UBCs", "Cycling VZPs", "Cycling Purkinjes",
+      "Unresolved", "Unresolved", "Unresolved", "Unresolved"
     )
     labels <- read.csv(label_path, stringsAsFactors = FALSE)
     if (!all(c("cluster_id", "VZ_subcluster") %in% names(labels)) ||
-        anyDuplicated(labels$cluster_id) || !setequal(as.character(labels$cluster_id), as.character(0:24))) {
-      stop("VZ label manifest does not contain the approved 0-24 cluster map.")
+        anyDuplicated(labels$cluster_id) || !setequal(as.character(labels$cluster_id), as.character(0:28))) {
+      stop("VZ label manifest does not contain the approved 0-28 cluster map.")
     }
-    if (!identical(as.character(labels$VZ_subcluster[match(as.character(0:24), as.character(labels$cluster_id))]), approved) ||
-        sum(counts) != 1426298L) {
+    if (!identical(as.character(labels$VZ_subcluster[match(as.character(0:28), as.character(labels$cluster_id))]), approved) ||
+        sum(counts) != 1362769L) {
       stop("VZ mapping does not match the approved resolution-1 VZ labels/cell total.")
     }
   }
-  cat("PASS | ", branch, " | samples=", length(sample_ids), "/", length(sample_ids),
+  cat("PASS | ", branch, if (branch == "RL" && nzchar(analysis_id)) paste0(" (", analysis_id, ")") else "", " | samples=", length(sample_ids), "/", length(sample_ids),
       " | mapped cells=", format(sum(counts), scientific = FALSE),
       " | output paths and timestamps checked; RDS contents not loaded\n", sep = "")
 }
