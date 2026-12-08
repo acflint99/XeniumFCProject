@@ -11,6 +11,12 @@
 - Giotto and SpaTrack are outside the current work scope unless the user explicitly brings them back into scope.
 - Prefer focused changes that preserve the established pipeline structure and stable output names.
 
+## Cheaha script uploads
+
+- When an authenticated Cheaha connection is available, upload completed, validated changes to scripts, Slurm launchers, and their required code files directly to the corresponding paths in the Cheaha project checkout as part of the requested work. The user's request to update these files covers this routine upload unless they ask for local-only work or review before transfer.
+- Check the remote checkout and target files for independent edits before uploading. Transfer only the files needed for the requested change, preserve unrelated remote edits, and verify the uploaded copies match the validated local versions. Report what reached Cheaha and any conflicts or connection issues that prevented a transfer.
+- Treat Slurm submission, Git commits and pushes, and replacement of existing analysis outputs as separate actions subject to their own authorization and project rules.
+
 ## Scientific safeguards
 
 - Treat `config/samples.csv` as the authoritative sample manifest. It currently contains 34 biological samples; verify all array bounds and task mappings against the manifest rather than relying only on a hard-coded count.

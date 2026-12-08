@@ -56,3 +56,61 @@ figures, then inspect its eCN-exclusion provenance and sample counts before
 deciding whether to run new QC and subcluster review.  Do not reuse the current
 RL QC decision or approved subcluster labels: their cluster IDs and partitions
 are specific to the current eCN-inclusive object.
+
+## Complete the eCN-excluded branch
+
+Stages 4–9 accept the same `RL_ANALYSIS_ID=without_ecn` environment value and
+stay below the variant root.  Stage 4 starts in review mode; it does **not**
+reuse the production removal decision.  Its expected runtime is 10–30 minutes
+(based on the 14-minute 41-sample production QC decision).  After inspecting
+the QC evidence, explicitly record either `none` or the newly approved variant
+cluster IDs.  Do not use production cluster numbers.
+
+```bash
+RL_ANALYSIS_ID=without_ecn sbatch scripts/run_xenium_rl_04_review_qc.slurm
+
+# Only after reviewing the new Stage-4 evidence; this example records no removals.
+RL_ANALYSIS_ID=without_ecn RL_QC_MODE=apply RL_QC_REMOVE_CLUSTERS=none \
+  sbatch scripts/run_xenium_rl_04_review_qc.slurm
+```
+
+Stage 5 is expected to take 15–45 minutes when no cells are removed because it
+reuses the reviewed Stage-3 graph and clusters.  If any cells are removed, it
+will reintegrate and is estimated at 2–4 hours based on the prior 827k-cell
+post-QC run.  Both estimates exclude queue time.
+
+```bash
+RL_ANALYSIS_ID=without_ecn sbatch scripts/run_xenium_rl_05_reintegrate_post_qc.slurm
+RL_ANALYSIS_ID=without_ecn RL_SUBCLUSTER_MODE=review \
+  sbatch scripts/run_xenium_rl_06_annotate_subclusters.slurm
+```
+
+The Stage-6 review is expected to take 15–45 minutes (the previous review took
+12 minutes); it creates a blank, source-bound approval template.  Review its
+UMAP, top markers, focused DotPlots, and replicate-aware evidence.  Copy the
+template to the variant review location, fill every cluster label and note, and
+mark every row approved.  `eCN` is prohibited as a label in this branch.
+
+```bash
+mkdir -p scripts/reviews/RL_variants/without_ecn
+cp outputs/xenium/rl_variants/without_ecn/06_subclusters/tables/Xenium_RL_Subcluster_Label_Approval_Template_Res0.8.csv \
+  scripts/reviews/RL_variants/without_ecn/RL_subcluster_labels_Res0.8.csv
+
+# Edit scripts/reviews/RL_variants/without_ecn/RL_subcluster_labels_Res0.8.csv,
+# then submit only after all labels are reviewed and approved.
+RL_ANALYSIS_ID=without_ecn RL_SUBCLUSTER_MODE=apply \
+  sbatch scripts/run_xenium_rl_06_annotate_subclusters.slurm
+```
+
+After the Stage-6 application completes, map labels back to the whole-tissue
+sample objects and render the variant reports.  Mapping is estimated at
+20–60 minutes; Stage-8 reports are estimated at 5–20 minutes per sample,
+about 1–4 hours at array concurrency four; Stage-9 counts are estimated at
+10–45 minutes.  All estimates exclude queue time and are low-to-moderate
+confidence where no matching variant job history exists.
+
+```bash
+RL_ANALYSIS_ID=without_ecn sbatch scripts/run_xenium_rl_07_map_to_samples.slurm
+RL_ANALYSIS_ID=without_ecn sbatch scripts/run_xenium_rl_08_plot_samples.slurm
+RL_ANALYSIS_ID=without_ecn sbatch scripts/run_xenium_rl_09_plot_counts.slurm
+```

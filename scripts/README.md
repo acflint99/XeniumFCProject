@@ -2332,27 +2332,29 @@ newly reviewed comma-separated cluster IDs or the literal value `none`.
 The script validates all manifest-defined whole-tissue inputs (currently 41), protects existing outputs,
 and records per-sample removal counts. Post-QC processing reads that manifest
 and cannot independently choose a different cluster. After inspecting the
-2026-10-31 Stage-4a evidence, the current approved VZ decision is to remove
-pre-QC resolution-0.8 clusters `21` through `33` (26 cells total). These are
-two-cell, cross-sample artifacts with no usable marker output. Cluster `10` is
+2026-10-31 Stage-4a evidence and the subsequent cluster-7 review, the current
+approved VZ decision is to remove pre-QC resolution-0.8 cluster `7` and
+clusters `21` through `33`. The clusters 21--33 are two-cell, cross-sample
+artifacts with no usable marker output; cluster 7 is additionally excluded by
+the reviewed decision. Cluster `10` is
 retained: it is a 58,538-cell, cohort-wide population with a coherent
 `SOX14`/`DMBX1` marker program. These pre-QC cluster IDs must not be confused
-with new post-QC IDs. All clusters `0` through `20` are retained by this
-decision.
+with new post-QC IDs. All pre-QC clusters other than `7` and `21`--`33` are
+retained by this decision.
 
 Before submission, run the path-only preflight (expected under 1 minute; it
 does not load RDS objects):
 
 ```bash
 Rscript --max-ppsize=500000 scripts/xenium_vz_04_review_qc.R \
-  --remove-clusters=21,22,23,24,25,26,27,28,29,30,31,32,33 --dry-run
+  --remove-clusters=7,21,22,23,24,25,26,27,28,29,30,31,32,33 --dry-run
 ```
 
 Submit the approved decision with:
 
 ```bash
 VZ_QC_MODE=apply \
-  VZ_QC_REMOVE_CLUSTERS='21,22,23,24,25,26,27,28,29,30,31,32,33' \
+  VZ_QC_REMOVE_CLUSTERS='7,21,22,23,24,25,26,27,28,29,30,31,32,33' \
   sbatch --export=ALL \
   scripts/run_xenium_vz_04_review_qc.slurm
 ```
@@ -2498,6 +2500,25 @@ derived from the same `FindAllMarkers()` result, so changing
 the review resolution does not change `min.pct`, log-fold-change, sampling, or
 statistical-test settings. The UMAP coordinates are reused from `umap_clean`;
 only the displayed cluster assignments change.
+
+To inspect the QC distribution of the raw post-QC clusters without running
+marker discovery or applying labels, generate the resolution-specific QC table
+and two-page violin PDF. This is read-only with respect to the post-QC RDS and
+annotations:
+
+```bash
+sbatch --export=ALL,VZ_SUBCLUSTER_MODE=qc,VZ_SUBCLUSTER_RESOLUTION=1.0 \
+  scripts/run_xenium_vz_06_annotate_subclusters.slurm
+```
+
+The expected runtime is 10–30 minutes (low confidence), dominated by loading
+the approximately 73-GB post-QC object and rendering two violin plots; queue
+wait is excluded. It writes
+`tables/Xenium_VZ_RawSubcluster_postQC_QC_Summary_Res1.csv` and
+`plots/Xenium_VZ_RawSubcluster_postQC_QC_Violins_Res1.pdf` beneath
+`outputs/xenium/vz/06_subclusters/`. If these paths already exist, inspect
+them first; use `VZ_SUBCLUSTER_OVERWRITE=true` only to intentionally replace
+them.
 
 The former resolution-0.8 VZ map remains historical evidence only. Do not
 transfer its cluster IDs or labels to the selected resolution-1.0 partition.
@@ -2984,15 +3005,20 @@ labels, and writes results to
 subcluster counts; marker availability; within-sample target-versus-other-PC
 expression and detection differences; sample-level sign-test consistency;
 ten-nearest-neighbor spatial label homophily; an expanded reference-informed
-marker DotPlot; and a separate two-marker-per-subcluster canonical-candidate
+marker DotPlot; and a separate ordered, multi-gene marker-optimization
 DotPlot. The expanded panel adds conserved Purkinje core genes (`RORA`, `PCP4`,
 `CA8`, `SKOR2`, `FOXP2`), birth-timing/patterning candidates (`TRPC3`, `TMEFF2`),
 and the existing project markers. Candidate markers are not treated as
 exclusive or as relabeling evidence: review the sample-aware validation table
-before interpreting a gene as subcluster specific. The canonical-candidate
-DotPlot is ordered and faceted by the proposed sequence Early-born, Immature,
-Late-born 1, Late-born 2, and Maturing so that the expected diagonal pattern is
-visually explicit. The launcher is
+before interpreting a gene as subcluster specific. The primary marker DotPlot
+uses the current evidence-led pairs (`PTGER3`/`FOXP1`, `FOXP4`/`DCX`,
+`EBF2`/`VSTM2L`, `EN1`/`PCDH10`, and `NXPH4`/`NELL1`) in the sequence
+Early-born, Immature, Late-born 1, Late-born 2, and Maturing. The expanded
+review panel retains alternatives and shared markers, including an immature
+neuronal-state block (`DCX`, `STMN2`, `TUBB2B`), but orders them after core-PC
+identity markers so they are not misread as defining pairs. The age-composition
+panel uses one 100%-stacked bar per PCW, pooling mapped Purkinje cells across
+the samples at that age and reporting the contributing sample count. The launcher is
 `run_xenium_vz_10_purkinje_subcluster_validation.slurm`; expected runtime is
 10–20 minutes sequentially across the 41 samples, based on the 9m42s run that
 reached final output aggregation, with an 8-hour `short`-partition limit and
@@ -3038,6 +3064,26 @@ written to `outputs/xenium/vz/10c_immature_purkinje_qc_validation/`. Run with
 10–25 minutes sequentially across 41 samples (low confidence; it loads the same
 per-sample RDS files as the guardrail stage), with a four-hour `short`-partition
 limit and 128 GiB requested memory.
+
+### Reviewer-facing Purkinje spatial validation report
+
+`xenium_vz_10d_purkinje_reviewer_spatial_validation.R` creates a read-only,
+five-page PDF for figure review. It discovers PCW from the mapped RDS metadata
+and selects up to five age-spanning samples that contain all five approved PC
+subclusters, favoring complete requested-marker coverage and readable group
+sizes; documented same-PCW display overrides may substitute an equally eligible
+sample without changing the age design. Each page shows five sample rows with side-by-side location of one
+highlighted subcluster and its two gene-expression maps: Early-born with
+`PTGER3`/`FOXP1`, Late-born 1 with `EBF2`/`VSTM2L`, Late-born 2 with
+`EN1`/`PCDH10`, Immature with `FOXP4`/`DCX`, and Maturing with `NXPH4`/`NELL1`.
+Each gene uses a shared 99th-percentile normalized-expression scale across the
+selected samples; unassayed genes are explicitly labelled rather than imputed.
+Outputs are written to
+`outputs/xenium/vz/10d_purkinje_reviewer_spatial_validation/`. Run with
+`run_xenium_vz_10d_purkinje_reviewer_spatial_validation.slurm`. Expected
+runtime is 25–50 minutes sequentially (low confidence: it scans all 41 mapped
+RDS files then renders 75 spatial panels); the launcher requests six hours and
+128 GiB on `short`. It does not alter upstream objects or reports.
 
 Inspect RL merge readiness with:
 
@@ -4147,8 +4193,17 @@ Before creating the combined per-sample RDS files, spatial TIFFs, and count
 tables, inspect input completeness and existing outputs with:
 
 ```bash
-Rscript --max-ppsize=500000 scripts/xenium_vz_rl_01_combine_labels.R --dry-run
+Rscript --max-ppsize=500000 scripts/xenium_vz_rl_01_combine_labels.R --analysis-id=without_ecn --dry-run
 ```
+
+The combined launcher selects the reviewed `without_ecn` RL variant. Consensus
+`eCN` cells excluded from that RL analysis remain in the combined object with
+their consensus label and `unassigned_consensus` regional assignment. Other RL
+QC exclusions retain their existing handling. The selected RL input path and
+eCN handling are recorded in each output object. The direct R driver uses the
+legacy default RL branch unless `--analysis-id=without_ecn` is specified.
+Changing the RL source makes existing combined and downstream outputs stale;
+review protected outputs before any replacement.
 
 This stage reads sample IDs from `config/samples.csv`, requires the reviewed
 whole-tissue input manifest, the reference-route manifest, and all manifest-defined

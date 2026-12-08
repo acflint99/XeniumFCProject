@@ -23,9 +23,9 @@ Every family has a version with Unknowns and a NoUnknown version:
 | Corrected broad UMAP | `corrected_broad_label` | 2 TIFF |
 | Subcluster UMAP | `comb_subcluster` | 2 TIFF |
 | Broad marker dotplot | Corrected broad | 2 TIFF + 2 PDF |
-| Purkinje marker dotplot | Four established PC subclusters | 2 TIFF + 2 PDF |
+| Purkinje marker dotplot | Five approved Purkinje subclusters | 2 TIFF + 2 PDF |
 | Top-five-marker heatmap | Corrected broad | 2 TIFF + 2 PDF |
-| Signaling-gene violins | Selected corrected broad groups | 2 TIFF + 2 PDF |
+| Top-five-marker heatmap | Combined subclusters | 2 TIFF + 2 PDF |
 
 The previous consensus-label dotplot used the original assignments. It is no
 longer generated; use the corrected-broad dotplot. Original assignments remain
@@ -40,16 +40,16 @@ The heatmap's redundant Identity legend is removed, while its Z-score key
 remains. UMAPs retain ordered cluster keys and repel labels.
 
 Unknown removal follows the displayed UMAP label column. Other cohort panels
-use corrected broad Unknown status. Unresolved remains visible. Purkinje and
-selected signaling panels already contain no Unknown identities, so both
-versions are intentionally identical. The manifest records these exceptions.
+use corrected broad Unknown status. Unresolved remains visible. The Purkinje
+panel already contains no Unknown identities, so its paired files are
+intentionally identical. The manifest records this exception.
 
-The heatmap and signaling violins now use corrected broad groups rather than
-original consensus groups. Heatmap marker-test settings are unchanged. Marker
-tests run once on the complete object; both heatmaps share known marker genes,
-full-cohort scaling, and sampled known cells. This refresh affects plotted
-summaries only; it does not save cell filtering, labels, normalization or
-embeddings back into the RDS. Earlier figures remain a visual rollback.
+The corrected-broad and combined-subcluster heatmaps use their respective
+current annotation columns rather than original consensus groups. Marker-test
+settings are unchanged. Each heatmap uses a full-cohort marker test, scaling,
+and sampled known cells. This refresh affects plotted summaries only; it does
+not save cell filtering, labels, normalization or embeddings back into the
+RDS. Earlier figures remain a visual rollback.
 
 ## Unresolved-marker correction
 
@@ -91,7 +91,9 @@ sbatch --export=ALL,COMBINED_PLOTS_OVERWRITE=false,COMBINED_PLOT_OUTPUT_DIR=outp
   scripts/run_xenium_vz_rl_05_nonspatial_plots.slurm
 ```
 
-Estimated runtime: **30–90 minutes**, excluding queue wait, with low confidence.
+Estimated runtime: **1–6 hours**, excluding queue wait, with low confidence;
+the additional combined-subcluster marker test covers substantially more groups
+than the corrected-broad heatmap.
 Basis: job 41006727 reached the end of marker testing in 24 minutes 53 seconds
 and then stopped on the zero-marker Unresolved check. Remaining heatmap and
 violin rendering time is not yet measured. Its peak recorded batch RSS was

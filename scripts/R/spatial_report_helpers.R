@@ -115,7 +115,33 @@ build_layered_spatial_plot <- function(
     is.na(spatial_data$cluster) | !spatial_data$cluster %in% observed_targets,
     , drop = FALSE
   ]
-  if (!nrow(foreground)) stop("No cells were available for spatial plot: ", title)
+  if (!nrow(foreground)) {
+    # Per-sample reports may legitimately lack a selected lineage. Preserve a
+    # complete report with an explicit empty panel rather than failing the
+    # entire array or silently substituting a different cell population.
+    return(
+      ggplot2::ggplot() +
+        spatial_point_layer(
+          data = background,
+          mapping = ggplot2::aes(x = plot_x, y = plot_y),
+          color = background_color,
+          point_size = background_size,
+          rasterize = rasterize
+        ) +
+        ggplot2::coord_fixed(expand = FALSE) +
+        ggplot2::ggtitle(title) +
+        ggplot2::annotate(
+          "label",
+          x = stats::median(background$plot_x),
+          y = stats::median(background$plot_y),
+          label = "No cells with selected label(s)",
+          fill = "white",
+          color = "black"
+        ) +
+        spatial_black_theme() +
+        ggplot2::theme(legend.position = "none")
+    )
+  }
 
   ggplot2::ggplot() +
     spatial_point_layer(

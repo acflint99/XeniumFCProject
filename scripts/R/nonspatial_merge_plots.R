@@ -9,7 +9,7 @@ nonspatial_plot_spec <- function() {
     dot = "Xenium_Merged_CorrectedBroad_DotPlot_markers",
     purkinje = "Xenium_Purkinje_Specific_DotPlot",
     heatmap = "Xenium_Merged_Cluster_Top5_Heatmap",
-    signaling = "Xenium_Signaling_Genes_dual_VlnPlot"
+    subcluster_heatmap = "Xenium_Merged_Subcluster_Top5_Heatmap"
   )
   do.call(rbind, lapply(names(stems), function(family) {
     do.call(rbind, lapply(c(FALSE, TRUE), function(no_unknown) {
@@ -25,27 +25,161 @@ nonspatial_plot_spec <- function() {
   }))
 }
 
+# Focused refresh for the Purkinje marker panel. This loads the existing
+# processed combined object and rewrites only the paired TIFF/PDF DotPlot files;
+# it does not reprocess, re-integrate, or overwrite the other combined plots.
+render_purkinje_specific_dotplot <- function(object, plot_dir, processed_path) {
+  required <- c("comb_subcluster")
+  missing <- setdiff(required, colnames(object[[]]))
+  if (length(missing)) stop("Processed object lacks plot metadata: ", paste(missing, collapse = ", "))
+  if (!"Xenium" %in% names(object@assays)) stop("Processed object lacks the Xenium assay.")
+  if (!requireNamespace("Cairo", quietly = TRUE)) stop("Cairo is required in the project renv environment.")
+  Seurat::DefaultAssay(object) <- "Xenium"
+  purkinje_clusters <- vz_dotplot_group_identities[["Purkinje"]]
+  pc_genes <- vz_compact_lineage_markers[["Purkinje"]]
+  missing_pc_genes <- setdiff(pc_genes, rownames(object))
+  if (length(missing_pc_genes)) {
+    stop("Merged Xenium assay lacks requested Purkinje marker gene(s): ",
+         paste(missing_pc_genes, collapse = ", "))
+  }
+  pc_cells <- colnames(object)[as.character(object$comb_subcluster) %in% purkinje_clusters]
+  if (!length(pc_cells)) stop("Purkinje cells are absent.")
+  display <- subset(object, cells = pc_cells)
+  pc_present <- purkinje_clusters[purkinje_clusters %in% unique(as.character(display$comb_subcluster))]
+  Seurat::Idents(display) <- factor(display$comb_subcluster, levels = rev(pc_present))
+  plot <- workflow_dotplot(display, features = pc_genes, assay = "Xenium") +
+    ggplot2::labs(title = "Purkinje Subcluster Marker Expression", x = NULL, y = NULL)
+  dimensions <- workflow_dotplot_dimensions(plot)
+  specs <- nonspatial_plot_spec()
+  specs <- specs[specs$family == "purkinje", , drop = FALSE]
+  dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
+  records <- vector("list", nrow(specs))
+  for (i in seq_len(nrow(specs))) {
+    path <- file.path(plot_dir, specs$filename[[i]])
+    if (endsWith(path, ".tif")) {
+      Cairo::CairoTIFF(path, width = dimensions[["width"]], height = dimensions[["height"]],
+                        units = "in", res = 600)
+      tryCatch(print(plot), finally = grDevices::dev.off())
+    } else {
+      ggplot2::ggsave(path, plot, device = grDevices::cairo_pdf,
+                      width = dimensions[["width"]], height = dimensions[["height"]], limitsize = FALSE)
+    }
+    records[[i]] <- data.frame(
+      filename = specs$filename[[i]], family = "purkinje",
+      no_unknown = specs$no_unknown[[i]], grouping = "comb_subcluster",
+      cells = ncol(display), total_cells = ncol(object), processed_path = processed_path,
+      note = "All 26 shared Purkinje markers; paired NoUnknown panel is identical because only Purkinje cells are displayed.",
+      stringsAsFactors = FALSE
+    )
+  }
+  manifest <- do.call(rbind, records)
+  write.csv(manifest, file.path(plot_dir, "Xenium_Purkinje_Specific_DotPlot_manifest.csv"), row.names = FALSE)
+  rm(display, plot)
+  invisible(gc())
+  message("Saved ", nrow(manifest), " Purkinje-specific DotPlot files with all ", length(pc_genes), " markers.")
+  invisible(manifest)
+}
+
+# Focused Purkinje-only marker heatmap. Marker testing, scaling, and cell
+# sampling occur only in an in-memory Purkinje display subset; the saved
+# processed object and its established subcluster labels are never changed.
+render_purkinje_top10_heatmap <- function(object, plot_dir, seed, processed_path) {
+  required <- c("comb_subcluster")
+  missing <- setdiff(required, colnames(object[[]]))
+  if (length(missing)) stop("Processed object lacks plot metadata: ", paste(missing, collapse = ", "))
+  if (!"Xenium" %in% names(object@assays)) stop("Processed object lacks the Xenium assay.")
+  if (!requireNamespace("Cairo", quietly = TRUE)) stop("Cairo is required in the project renv environment.")
+  Seurat::DefaultAssay(object) <- "Xenium"
+  purkinje_clusters <- vz_dotplot_group_identities[["Purkinje"]]
+  pc_cells <- colnames(object)[as.character(object$comb_subcluster) %in% purkinje_clusters]
+  if (!length(pc_cells)) stop("Purkinje cells are absent.")
+  display <- subset(object, cells = pc_cells)
+  pc_present <- purkinje_clusters[purkinje_clusters %in% unique(as.character(display$comb_subcluster))]
+  if (length(pc_present) < 2L) stop("At least two Purkinje subclusters are required for a marker heatmap.")
+  display$comb_subcluster <- factor(as.character(display$comb_subcluster), levels = pc_present)
+  Seurat::Idents(display) <- "comb_subcluster"
+  set.seed(seed)
+  markers <- Seurat::FindAllMarkers(
+    display, only.pos = TRUE, min.pct = 0.25, logfc.threshold = 0.25,
+    max.cells.per.ident = 500, random.seed = seed
+  )
+  if (!nrow(markers)) stop("No positive Purkinje-subcluster heatmap markers found.")
+  top <- markers |>
+    dplyr::group_by(cluster) |>
+    dplyr::slice_max(n = 10, order_by = avg_log2FC, with_ties = FALSE) |>
+    dplyr::ungroup()
+  marker_summary <- nonspatial_heatmap_marker_summary(
+    top, pc_present, "Purkinje subcluster", allowed_missing = character()
+  )
+  top <- top[order(match(as.character(top$cluster), pc_present), -top$avg_log2FC), , drop = FALSE]
+  top_genes <- unique(as.character(top$gene))
+  if (!length(top_genes)) stop("No Purkinje top-marker genes remain after selection.")
+  display <- Seurat::ScaleData(display, features = top_genes, verbose = FALSE)
+  set.seed(seed)
+  display <- subset(display, downsample = 100)
+  display$comb_subcluster <- factor(as.character(display$comb_subcluster), levels = pc_present)
+  pc_colors <- stats::setNames(unname(subcluster_palette[pc_present]), pc_present)
+  if (anyNA(pc_colors)) stop("Missing subcluster color for: ", paste(names(pc_colors)[is.na(pc_colors)], collapse = ", "))
+  plot <- Seurat::DoHeatmap(
+    display, features = top_genes, group.by = "comb_subcluster",
+    group.colors = unname(pc_colors), size = 3.5, angle = 45,
+    draw.lines = TRUE, raster = FALSE, combine = FALSE
+  )[[1]] +
+    ggplot2::scale_fill_viridis_c(option = "viridis", name = "Z-Score", na.value = "white") +
+    ggplot2::guides(color = "none") +
+    ggplot2::labs(
+      title = "Top 10 Markers per Purkinje Subcluster",
+      subtitle = "Positive markers are tested only among Purkinje subclusters; at most 100 cells per subcluster are displayed."
+    )
+  dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
+  output_stem <- "Xenium_Purkinje_Subcluster_Top10_Heatmap"
+  tiff_path <- file.path(plot_dir, paste0(output_stem, ".tif"))
+  pdf_path <- file.path(plot_dir, paste0(output_stem, ".pdf"))
+  summary_path <- file.path(plot_dir, paste0(output_stem, "_marker_summary.csv"))
+  manifest_path <- file.path(plot_dir, paste0(output_stem, "_manifest.csv"))
+  Cairo::CairoTIFF(tiff_path, width = 18, height = 16, units = "in", res = 600)
+  tryCatch(print(plot), finally = grDevices::dev.off())
+  ggplot2::ggsave(pdf_path, plot, device = grDevices::cairo_pdf, width = 18, height = 16, limitsize = FALSE)
+  write.csv(marker_summary, summary_path, row.names = FALSE)
+  write.csv(data.frame(
+    filename = basename(c(tiff_path, pdf_path)), family = "purkinje_top10_heatmap",
+    grouping = "comb_subcluster", cells = ncol(display), total_purkinje_cells = length(pc_cells),
+    processed_path = processed_path, seed = seed,
+    note = "Top up-to-10 positive markers per Purkinje subcluster; marker testing restricted to Purkinje cells.",
+    stringsAsFactors = FALSE
+  ), manifest_path, row.names = FALSE)
+  if (any(!file.exists(c(tiff_path, pdf_path, summary_path, manifest_path))) ||
+      any(file.info(c(tiff_path, pdf_path, summary_path, manifest_path))$size <= 0L)) {
+    stop("Incomplete Purkinje top-10 heatmap output set.")
+  }
+  rm(display, plot, markers, top)
+  invisible(gc())
+  message("Saved Purkinje-only top-10 marker heatmap for ", length(pc_present), " subclusters.")
+  invisible(c(tiff_path, pdf_path, summary_path, manifest_path))
+}
+
 # Unresolved is a heterogeneous retained population, not a claimed cell type.
 # It may have no positive markers under the unchanged criteria. Keep its cells
 # as heatmap columns and document the absent gene block. Other missing groups
 # still indicate an unexpected/incomplete marker result and remain errors.
-nonspatial_heatmap_marker_summary <- function(top, broad_levels) {
-  if (!nrow(top)) stop("No positive corrected-broad heatmap markers found.")
-  missing <- setdiff(broad_levels, as.character(top$cluster))
-  unexpected <- setdiff(missing, "Unresolved")
+nonspatial_heatmap_marker_summary <- function(top, identity_levels, label, allowed_missing = "Unresolved") {
+  if (!nrow(top)) stop("No positive ", label, " heatmap markers found.")
+  missing <- setdiff(identity_levels, as.character(top$cluster))
+  unexpected <- setdiff(missing, allowed_missing)
   if (length(unexpected)) {
     stop("No top heatmap markers for: ", paste(unexpected, collapse = ", "))
   }
-  if ("Unresolved" %in% missing) {
-    message("HEATMAP NOTE: Unresolved has no qualifying positive markers; ",
+  if (length(intersect(allowed_missing, missing))) {
+    message("HEATMAP NOTE: ", paste(intersect(allowed_missing, missing), collapse = ", "),
+            " has no qualifying positive markers; ",
             "retaining its cells and displaying markers selected for other groups. ",
             "Marker thresholds are unchanged.")
   }
-  genes <- lapply(broad_levels, function(label) unique(as.character(
-    top$gene[as.character(top$cluster) == label]
+  genes <- lapply(identity_levels, function(identity) unique(as.character(
+    top$gene[as.character(top$cluster) == identity]
   )))
   data.frame(
-    identity = broad_levels, markers_selected = lengths(genes),
+    identity = identity_levels, markers_selected = lengths(genes),
     genes = vapply(genes, paste, collapse = ";", FUN.VALUE = character(1)),
     status = ifelse(lengths(genes) > 0L, "markers_selected", "no_qualifying_positive_markers_cells_retained"),
     stringsAsFactors = FALSE
@@ -232,13 +366,17 @@ render_nonspatial_merge_plots <- function(object, plot_dir, sample_ids, seed, pr
   # subclusters. Legacy resolution-0.8 *PCs labels are intentionally excluded
   # from current production figures.
   purkinje_clusters <- vz_dotplot_group_identities[["Purkinje"]]
-  pc_genes <- intersect(c("FOXP1", "ITPR1", "COL5A1", "VSTM2L", "NDNF", "EBF2", "CALB1",
-                          "TRPC3", "NEFL", "ETV1", "PCDH10", "EBF1", "BCL11A", "RORB", "EN1"), rownames(object))
+  pc_genes <- vz_compact_lineage_markers[["Purkinje"]]
+  missing_pc_genes <- setdiff(pc_genes, rownames(object))
+  if (length(missing_pc_genes)) {
+    stop("Merged Xenium assay lacks requested Purkinje marker gene(s): ",
+         paste(missing_pc_genes, collapse = ", "))
+  }
   # The nonspatial merge is organized by the final combined annotation.  Use
   # that column here rather than the branch-local VZ metadata, which can be
   # absent after a valid regional merge even when Purkinje cells are present.
   pc_cells <- colnames(object)[as.character(object$comb_subcluster) %in% purkinje_clusters]
-  if (!length(pc_cells) || !length(pc_genes)) stop("Purkinje cells or marker genes are absent.")
+  if (!length(pc_cells)) stop("Purkinje cells are absent.")
   display <- subset(object, cells = pc_cells)
   pc_present <- purkinje_clusters[purkinje_clusters %in% unique(as.character(display$comb_subcluster))]
   Seurat::Idents(display) <- factor(display$comb_subcluster, levels = rev(pc_present))
@@ -265,7 +403,9 @@ render_nonspatial_merge_plots <- function(object, plot_dir, sample_ids, seed, pr
     dplyr::group_by(cluster) |>
     dplyr::slice_max(n = 5, order_by = avg_log2FC, with_ties = FALSE) |>
     dplyr::ungroup()
-  marker_summary <- nonspatial_heatmap_marker_summary(top, broad_levels)
+  marker_summary <- nonspatial_heatmap_marker_summary(
+    top, broad_levels, "corrected-broad", allowed_missing = "Unresolved"
+  )
   write.csv(marker_summary, file.path(plot_dir, "Xenium_Merged_Heatmap_marker_summary.csv"), row.names = FALSE)
   marker_note <- if (any(marker_summary$markers_selected == 0L)) {
     "Unresolved has no qualifying positive markers; its cells are retained."
@@ -301,23 +441,65 @@ render_nonspatial_merge_plots <- function(object, plot_dir, sample_ids, seed, pr
   rm(temp)
   invisible(gc())
 
-  kit_genes <- intersect(unique(c("APP", "TNFRSF21", "CADM3", "CADM4", "NECTIN3", "CNTN2", "L1CAM",
-                                 "CXCL12", "CXCR4", "EFNB2", "EPHA4", "GJA1", "NCAM1", "NRXN2",
-                                 "CLSTN1", "ADGRL1", "DAG1", "LRRTM1", "RELN", "VLDLR", "CD99", "NTF3", "NTRK2")), rownames(object))
-  kit_idents <- intersect(celltype_order, c("Granule", "Purkinje", "Glia", "GABA", "OPC", "UBC"))
-  kit_idents <- intersect(kit_idents, broad_levels)
-  if (!length(kit_genes) || !length(kit_idents)) stop("Signaling-gene violin inputs are absent.")
-  kit_cells <- colnames(object)[as.character(object$corrected_broad_label) %in% kit_idents]
-  display <- subset(object, cells = kit_cells)
-  Seurat::Idents(display) <- factor(display$corrected_broad_label, levels = kit_idents)
-  p <- Seurat::VlnPlot(display, features = kit_genes, pt.size = 0, ncol = 3,
-                       cols = broad_colors[kit_idents]) &
-    ggplot2::theme(legend.position = "none", axis.title.x = ggplot2::element_blank(),
-                   axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, size = 10))
+  # Fine-subcluster marker tests and display use the same combined annotation
+  # and deterministic broad-family/subcluster order as the UMAP.  Unknown and
+  # Unresolved remain plotted as cell columns when present, but are not forced
+  # to contribute an arbitrary marker block.
+  Seurat::Idents(object) <- factor(object$comb_subcluster, levels = fine_levels)
+  set.seed(seed)
+  subcluster_heatmap_markers <- Seurat::FindAllMarkers(
+    object, only.pos = TRUE, min.pct = 0.25, logfc.threshold = 0.25,
+    max.cells.per.ident = 500, random.seed = seed
+  )
+  if (!nrow(subcluster_heatmap_markers)) stop("No positive subcluster heatmap markers found.")
+  subcluster_top <- subcluster_heatmap_markers |>
+    dplyr::group_by(cluster) |>
+    dplyr::slice_max(n = 5, order_by = avg_log2FC, with_ties = FALSE) |>
+    dplyr::ungroup()
+  subcluster_marker_summary <- nonspatial_heatmap_marker_summary(
+    subcluster_top, fine_levels, "subcluster", allowed_missing = c("Unresolved", "Unknown")
+  )
+  write.csv(subcluster_marker_summary,
+            file.path(plot_dir, "Xenium_Merged_Subcluster_Heatmap_marker_summary.csv"),
+            row.names = FALSE)
+  subcluster_marker_note <- if (any(subcluster_marker_summary$markers_selected == 0L)) {
+    "Unknown/Unresolved have no qualifying positive markers; their cells are retained."
+  } else ""
+  subcluster_top <- subcluster_top[
+    order(match(as.character(subcluster_top$cluster), fine_levels), -subcluster_top$avg_log2FC), , drop = FALSE
+  ]
+  subcluster_top_genes <- unique(as.character(subcluster_top$gene))
+  temp <- Seurat::ScaleData(object, features = subcluster_top_genes, verbose = FALSE)
+  set.seed(seed)
+  temp <- subset(temp, downsample = 100)
   for (no_unknown in c(FALSE, TRUE)) {
-    save_plot(p, "signaling", no_unknown, 20, 20, ncol(display), "corrected_broad_label",
-              "Identical pair: the selected six broad identities contain no Unknowns.")
+    display <- if (no_unknown) {
+      subset(temp, cells = colnames(temp)[!is_unknown_consensus_label(temp$comb_subcluster)])
+    } else temp
+    present <- fine_levels[fine_levels %in% as.character(display$comb_subcluster)]
+    display$comb_subcluster <- factor(display$comb_subcluster, levels = present)
+    Seurat::Idents(display) <- "comb_subcluster"
+    genes <- unique(as.character(subcluster_top$gene[as.character(subcluster_top$cluster) %in% present]))
+    # DoHeatmap reverses its supplied feature vector internally.  Passing the
+    # configured RL-first fine order therefore renders the RL block at top.
+    p <- Seurat::DoHeatmap(
+      display, features = genes, group.by = "comb_subcluster",
+      group.colors = unname(fine_colors[present]), size = 3.5, angle = 45,
+      draw.lines = TRUE, raster = FALSE, combine = FALSE
+    )[[1]] + ggplot2::scale_fill_viridis_c(option = "viridis", name = "Z-Score", na.value = "white") +
+      ggplot2::guides(color = "none") +
+      ggplot2::labs(
+        title = paste0("Top 5 Markers per Combined Subcluster", suffix(no_unknown)),
+        subtitle = if (nzchar(subcluster_marker_note)) subcluster_marker_note else NULL
+      )
+    save_plot(p, "subcluster_heatmap", no_unknown, 20, 18, ncol(display), "comb_subcluster",
+              paste("At most 100 cells per combined subcluster; full-cohort marker tests and scaling.",
+                    subcluster_marker_note))
+    rm(display, p)
   }
+  rm(temp)
+  invisible(gc())
+
   manifest <- do.call(rbind, records)
   if (!setequal(manifest$filename, specs$filename) || anyDuplicated(manifest$filename) ||
       any(!file.exists(file.path(plot_dir, specs$filename))) ||

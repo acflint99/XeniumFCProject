@@ -30,9 +30,22 @@ add_nonoverlapping_umap_labels <- function(
   if (!reduction %in% Seurat::Reductions(object)) {
     stop("UMAP reduction is missing: ", reduction)
   }
-  coordinates <- as.data.frame(Seurat::Embeddings(object, reduction = reduction)[, 1:2, drop = FALSE])
+  embedding <- Seurat::Embeddings(object, reduction = reduction)
+  if (ncol(embedding) < 2L || anyDuplicated(rownames(embedding)) || any(!nzchar(rownames(embedding)))) {
+    stop("UMAP reduction must have unique, nonblank cell IDs and at least two dimensions: ", reduction)
+  }
+  metadata <- object[[]]
+  reduction_cells <- rownames(embedding)
+  missing_cells <- setdiff(reduction_cells, rownames(metadata))
+  if (length(missing_cells)) {
+    stop("UMAP reduction contains cells absent from metadata: ", paste(head(missing_cells, 10L), collapse = ", "))
+  }
+  # Sketch-based Seurat reductions contain only sketch cells, while object
+  # metadata retains the full cohort. Subset labels by reduction cell IDs so
+  # each coordinate has exactly one corresponding identity.
+  coordinates <- as.data.frame(embedding[, 1:2, drop = FALSE])
   colnames(coordinates) <- c("label_x", "label_y")
-  coordinates$label <- trimws(as.character(object[[group_by, drop = TRUE]]))
+  coordinates$label <- trimws(as.character(metadata[reduction_cells, group_by, drop = TRUE]))
   coordinates <- coordinates[!is.na(coordinates$label) & nzchar(coordinates$label), , drop = FALSE]
   if (!nrow(coordinates)) stop("No nonblank labels are available for UMAP annotation: ", group_by)
   label_locations <- stats::aggregate(
