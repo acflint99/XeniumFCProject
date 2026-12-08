@@ -65,11 +65,12 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
     paste(sample_id, "VZ Lineages"),
     targets = vz_lineage_clusters
   )
+  purkinje_lineage_order <- c(
+    "VZPs", "Cycling VZPs",
+    intersect(vz_subcluster_order, vz_dotplot_group_identities[["Purkinje"]])
+  )
   highlight_definitions <- list(
-    Purkinje_Lineage = c(
-      "VZPs", "Cycling VZPs", "Early-born Purkinjes", "Immature Purkinjes",
-      "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes"
-    ),
+    Purkinje_Lineage = purkinje_lineage_order,
     Glia_Lineage = c(
       "VZPs", "Cycling VZPs", "Radial Glia", "Cycling Radial Glia",
       "Bergmann Glia", "Astroglia", "Ependymal Cells", "Pre-OPCs", "OPCs"
@@ -89,10 +90,7 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
   names(highlight_plots) <- names(highlight_definitions)
 
   lineage_rows <- list(
-    c(
-      "VZPs", "Cycling VZPs", "Early-born Purkinjes", "Immature Purkinjes",
-      "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes"
-    ),
+    purkinje_lineage_order,
     c("GABA Progenitors", "GABA Interneurons", "Golgi Cells", "MLIs", "iCN"),
     c(
       "Radial Glia", "Cycling Radial Glia", "Bergmann Glia", "Astroglia",

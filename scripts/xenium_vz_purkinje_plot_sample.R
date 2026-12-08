@@ -6,18 +6,15 @@ library(here)
 source(here("scripts", "color_palette.R"))
 source(here("scripts", "R", "spatial_report_helpers.R"))
 
-purkinje_subclusters <- c(
-  "Early-born Purkinjes", "Immature Purkinjes", "Late-born Purkinjes 1",
-  "Late-born Purkinjes 2", "Maturing Purkinjes"
-)
-# This specialized report intentionally has higher between-subcluster contrast.
-# The shared VZ palette retains its established blue-purple Purkinje colors.
+# High-contrast colors for the dedicated report's black spatial panels.
 purkinje_report_colors <- c(
-  "Early-born Purkinjes" = "#CC79A7",
+  "Patterning Purkinjes" = "#D55E00",
   "Immature Purkinjes" = "#E69F00",
+  "Early-born Purkinjes" = "#CC79A7",
   "Late-born Purkinjes 1" = "#009E73",
   "Late-born Purkinjes 2" = "#7B2CBF",
-  "Maturing Purkinjes" = "#0072B2"
+  "Maturing Purkinjes" = "#0072B2",
+  "Cycling Purkinjes" = "#F0E442"
 )
 
 generate_purkinje_spatial_report <- function(sample_id, input_rds_path, base_plot_dir) {
@@ -43,10 +40,13 @@ generate_purkinje_spatial_report <- function(sample_id, input_rds_path, base_plo
   if (length(unsupported_labels) || length(missing_colors)) {
     stop(sample_id, " has VZ labels not fully registered in the shared taxonomy.")
   }
-  sample_purkinje_order <- purkinje_subclusters[purkinje_subclusters %in% observed_labels]
+  purkinje_order <- intersect(vz_subcluster_order, vz_dotplot_group_identities[["Purkinje"]])
+  missing_report_colors <- setdiff(purkinje_order, names(purkinje_report_colors))
+  if (length(missing_report_colors)) {
+    stop("Purkinje report colors missing for: ", paste(missing_report_colors, collapse = ", "))
+  }
+  sample_purkinje_order <- intersect(purkinje_order, observed_labels)
   if (!length(sample_purkinje_order)) stop(sample_id, " contains no mapped Purkinje subclusters.")
-  report_palette <- vz_palette
-  report_palette[names(purkinje_report_colors)] <- purkinje_report_colors
 
   spatial_data <- prepare_spatial_plot_data(
     object = obj,
@@ -56,7 +56,7 @@ generate_purkinje_spatial_report <- function(sample_id, input_rds_path, base_plo
   )
   p_global_report <- build_layered_spatial_plot(
     spatial_data = spatial_data,
-    palette = report_palette,
+    palette = purkinje_report_colors,
     title = paste(sample_id, "Purkinje Subclusters"),
     targets = sample_purkinje_order,
     background_size = 0.35,
@@ -65,7 +65,7 @@ generate_purkinje_spatial_report <- function(sample_id, input_rds_path, base_plo
   )
   p_facet_report <- build_faceted_spatial_rows(
     spatial_data = spatial_data,
-    palette = report_palette,
+    palette = purkinje_report_colors,
     row_groups = list(sample_purkinje_order),
     rasterize = TRUE,
     foreground_size = 1.6
