@@ -20,6 +20,9 @@ export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
 driver_options=()
+if [[ -n "${RL_ANALYSIS_ID:-}" ]]; then
+  driver_options+=("--analysis-id=${RL_ANALYSIS_ID}")
+fi
 if [[ "${RL_MAPPING_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi

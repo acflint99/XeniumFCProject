@@ -13,6 +13,7 @@ source(here("scripts", "R", "subcluster_review_markers.R"))
 source(here("scripts", "R", "xenium_replicate_marker_evidence.R"))
 source(here("scripts", "R", "rl_label_approval.R"))
 source(here("scripts", "R", "rl_umap_settings.R"))
+source(here("scripts", "R", "rl_analysis_variant.R"))
 
 config <- load_pipeline_config()
 args <- commandArgs(trailingOnly = TRUE)
@@ -41,8 +42,11 @@ valid_options <- c(
   "--dry-run", "--overwrite"
 )
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
+unknown_options <- unknown_options[!grepl("^--analysis-id=", unknown_options)]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
-if (any(!args %in% valid_options)) {
+analysis_id <- parse_rl_analysis_id(args)
+recognized_args <- c(valid_options, grep("^--analysis-id=", args, value = TRUE))
+if (any(!args %in% recognized_args)) {
   stop(
     "Usage: Rscript scripts/xenium_rl_06_annotate_subclusters.R ",
     "(--review-only|--apply-reviewed-labels|--plots-only|--sync-umap) ",
@@ -67,10 +71,11 @@ if ((plots_only || sync_umap) && !identical(subcluster_resolution_label, "0.8"))
 }
 
 output_root <- here(config$project$outputs_dir)
-plot_path <- file.path(output_root, "xenium", "rl", "06_subclusters", "plots")
-table_path <- file.path(output_root, "xenium", "rl", "06_subclusters", "tables")
-rds_dir <- file.path(output_root, "xenium", "rl", "06_subclusters", "rds")
-merged_path <- file.path(output_root, "xenium", "rl", "05_post_qc", "rds", "Xenium_RL_postQC.rds")
+branch_root <- rl_analysis_root(output_root, analysis_id)
+plot_path <- file.path(branch_root, "06_subclusters", "plots")
+table_path <- file.path(branch_root, "06_subclusters", "tables")
+rds_dir <- file.path(branch_root, "06_subclusters", "rds")
+merged_path <- file.path(branch_root, "05_post_qc", "rds", "Xenium_RL_postQC.rds")
 output_path <- file.path(rds_dir, "Xenium_RL_subclusters.rds")
 umap_provenance_path <- file.path(
   table_path, "Xenium_RL_Subcluster_UMAP_Provenance.csv"
@@ -112,9 +117,15 @@ label_approval_template_path <- file.path(
   table_path, paste0("Xenium_RL_Subcluster_Label_Approval_Template_Res",
                      subcluster_resolution_label, ".csv")
 )
-label_approval_path <- here("scripts", "reviews", paste0(
-  "RL_subcluster_labels_Res", subcluster_resolution_label, ".csv"
-))
+label_approval_path <- if (nzchar(analysis_id)) {
+  here("scripts", "reviews", "RL_variants", analysis_id, paste0(
+    "RL_subcluster_labels_Res", subcluster_resolution_label, ".csv"
+  ))
+} else {
+  here("scripts", "reviews", paste0(
+    "RL_subcluster_labels_Res", subcluster_resolution_label, ".csv"
+  ))
+}
 review_umap_path <- file.path(
   plot_path,
   paste0(
@@ -189,7 +200,8 @@ plot_refresh_outputs <- setdiff(expected_outputs, c(output_path, label_manifest_
 umap_sync_outputs <- c(
   file.path(plot_path, "Xenium_RL_Subcluster_UMAP.tif"),
   file.path(plot_path, "Xenium_RL_RawCluster_UMAP.tif"),
-  file.path(plot_path, "Xenium_RL_Subcluster_rmBG,Ep,PC_UMAP.tif")
+  file.path(plot_path, "Xenium_RL_Subcluster_rmBG,Ep,PC_UMAP.tif"),
+  review_umap_path
 )
 
 file_is_nonempty <- function(path) {
@@ -464,7 +476,7 @@ check_mem <- function(step_label) {
 }
 
 # Used only by --sync-umap. Keep this deliberately narrow: this mode updates
-# the saved Stage-6 coordinates and redraws UMAPs, without rewriting marker
+# the saved Stage-6 coordinates and redraws every Stage-6 UMAP, without rewriting marker
 # tables, DotPlots, heatmaps, sample reports, or approved labels.
 render_synced_rl_umaps <- function(object, active_order) {
   object$RL_subcluster <- factor(as.character(object$RL_subcluster), levels = active_order)
@@ -508,8 +520,18 @@ render_synced_rl_umaps <- function(object, active_order) {
   raw_plot <- DimPlot(object, reduction = "umap_clean", group.by = cluster_column, label = FALSE)
   raw_plot <- add_labels(raw_plot, raw_locations, size = 3, raw_clusters = TRUE) +
     ggtitle(paste0("RL raw clusters - resolution ", subcluster_resolution_label)) +
+    coord_fixed() +
     theme(legend.text = element_text(size = 8))
   save_tiff(raw_plot, umap_sync_outputs[[2]])
+
+  # Retain the review-stage filename, but redraw it from the synchronized
+  # coordinates so it is directly comparable with the Stage-5 post-QC UMAP.
+  review_plot <- DimPlot(object, reduction = "umap_clean", group.by = cluster_column, label = FALSE)
+  review_plot <- add_labels(review_plot, raw_locations, size = 3, raw_clusters = TRUE) +
+    ggtitle(paste0("RL post-QC raw clusters - resolution ", subcluster_resolution_label)) +
+    coord_fixed() +
+    theme_classic()
+  save_tiff(review_plot, umap_sync_outputs[[4]])
 
   excluded <- c("Bergmann Glia", "BG Progenitors", "Maturing Purkinjes", "GABA Progenitors", "Microglia", "Vascular")
   retained <- setdiff(levels(Idents(object)), excluded)
@@ -695,6 +717,7 @@ if (review_only) {
         subcluster_resolution_label
       )
     ) +
+    coord_fixed() +
     theme_classic()
   Cairo::CairoTIFF(
     filename = review_umap_path,
@@ -849,14 +872,31 @@ reviewed_label_maps <- list(
     "24" = "Unresolved"
   )
 )
-new_labels <- reviewed_label_maps[[subcluster_resolution_label]]
-if (is.null(new_labels) || !length(new_labels)) {
-  stop(
-    "No reviewed RL label map is configured for ", cluster_column, ". ",
-    "Run --review-only, inspect the resolution-specific UMAP and top-10/top-50 ",
-    "marker tables, then add the approved cluster-to-label mapping to ",
-    "reviewed_label_maps."
+if (nzchar(analysis_id)) {
+  # Sensitivity cohorts cannot inherit the production map: cluster IDs and
+  # boundaries are recomputed.  The source-bound approval file is the sole
+  # label map after explicit human review.
+  variant_approval <- validate_rl_label_approval(
+    label_approval_path, merged_path, review_manifest_path, cluster_column,
+    cell_ids = colnames(obj), cluster_ids = obj[[cluster_column, drop = TRUE]]
   )
+  new_labels <- stats::setNames(
+    as.character(variant_approval$subcluster_label),
+    as.character(variant_approval$cluster_id)
+  )
+  if (identical(analysis_id, "without_ecn") && any(new_labels == "eCN")) {
+    stop("The without_ecn sensitivity cohort cannot assign the eCN label.")
+  }
+} else {
+  new_labels <- reviewed_label_maps[[subcluster_resolution_label]]
+  if (is.null(new_labels) || !length(new_labels)) {
+    stop(
+      "No reviewed RL label map is configured for ", cluster_column, ". ",
+      "Run --review-only, inspect the resolution-specific UMAP and top-10/top-50 ",
+      "marker tables, then add the approved cluster-to-label mapping to ",
+      "reviewed_label_maps."
+    )
+  }
 }
 
 missing_label_mappings <- setdiff(current_clusters, names(new_labels))
@@ -1116,7 +1156,7 @@ grDevices::dev.off()
 # UMAP focused on the reviewed RL/UBC/granule/eCN lineages. The legacy stable
 # filename is retained even though the reviewed off-lineage set is now broader.
 off_lineage_clusters <- c(
-  "Bergmann Glia", "BG Progenitors", "Maturing Purkinjes",
+  "Bergmann Glia", "BG Progenitors", "Late-born Purkinjes 1", "Maturing Purkinjes",
   "GABA Progenitors", "Microglia", "Vascular"
 )
 clusters_to_remove <- intersect(

@@ -166,6 +166,15 @@ mapping_rows <- future_lapply(seq_along(sample_ids), function(i) {
   pcw_values <- pcw_values[!is.na(pcw_values) & nzchar(pcw_values)]
   if (length(pcw_values) != 1L) stop(sample_id, " must contain exactly one nonblank PCW value.")
 
+  # The full-tissue source object is a standalone Seurat object and may retain
+  # Seurat's default project name.  Set the manifest sample identity explicitly:
+  # this is the batch covariate used by the upstream Harmony integration and the
+  # required provenance field for all mapped per-sample outputs.
+  temp_obj$orig.ident <- sample_id
+  if (!all(as.character(temp_obj$orig.ident) == sample_id)) {
+    stop(sample_id, ": failed to set orig.ident to the manifest sample ID.")
+  }
+
   match_index <- match(paste0(sample_id, "_", colnames(temp_obj)), names(all_new_labels))
   relevant_labels <- all_new_labels[match_index]
   relevant_reasons <- all_subset_reasons[match_index]

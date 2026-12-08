@@ -7,6 +7,7 @@ options(bitmapType = "cairo")
 suppressPackageStartupMessages(library(here))
 source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "spatial_report_helpers.R"))
+source(here("scripts", "R", "rl_analysis_variant.R"))
 
 config <- load_pipeline_config()
 samples <- load_sample_manifest(config)
@@ -19,12 +20,14 @@ if (identical(args, "--list")) {
 }
 valid_options <- c("--dry-run", "--overwrite", "--combine")
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
+unknown_options <- unknown_options[!grepl("^--analysis-id=", unknown_options)]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
 dry_run <- "--dry-run" %in% args
 overwrite <- "--overwrite" %in% args
 combine_reports <- "--combine" %in% args
+analysis_id <- parse_rl_analysis_id(args)
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
-task_args <- args[!args %in% valid_options]
+task_args <- args[!args %in% c(valid_options, grep("^--analysis-id=", args, value = TRUE))]
 if (length(task_args) > 1L || (combine_reports && length(task_args))) {
   stop(
     "Usage: Rscript scripts/xenium_rl_08_plot_samples.R ",
@@ -32,10 +35,35 @@ if (length(task_args) > 1L || (combine_reports && length(task_args))) {
   )
 }
 output_root <- here(config$project$outputs_dir)
-output_base <- file.path(output_root, "xenium", "rl", "08_sample_reports")
+branch_root <- rl_analysis_root(output_root, analysis_id)
+output_base <- file.path(branch_root, "08_sample_reports")
 if (combine_reports) {
-  source(here("scripts", "R", "spatial_report_helpers.R"))
   page_map <- build_stage8_pcw_page_map(config, samples)
+  # The last sample task may already have published the combined report.
+  combined_pdf <- file.path(output_base, "Xenium_RL_AllSamples_Spatial_Report.pdf")
+  combined_manifest <- file.path(output_base, "Xenium_RL_AllSamples_Spatial_Report_manifest.csv")
+  if (!dry_run && !overwrite && all(file.exists(c(combined_pdf, combined_manifest)))) {
+    current <- combine_stage8_sample_reports(
+      page_map, output_base, "RL", dry_run = TRUE, pages_per_sample = 2L
+    )$manifest
+    saved <- read.csv(combined_manifest, colClasses = "character")
+    current$output_pdf <- normalizePath(combined_pdf, mustWork = TRUE)
+    current$combined_page_count <- nrow(current) * 2L
+    matches <- nrow(saved) == nrow(current) &&
+      identical(names(saved), names(current)) &&
+      all(vapply(names(current), function(column) {
+        if (is.numeric(current[[column]])) {
+          return(isTRUE(all(as.numeric(saved[[column]]) == current[[column]])))
+        }
+        identical(saved[[column]], as.character(current[[column]]))
+      }, logical(1)))
+    if (!matches ||
+        pdf_page_count(combined_pdf, Sys.which("pdfinfo")) != nrow(current) * 2L) {
+      stop("Existing combined RL report or manifest does not match the current sample reports.")
+    }
+    message("Reused the validated combined RL report: ", combined_pdf)
+    quit(save = "no", status = 0L)
+  }
   combine_stage8_sample_reports(
     page_map = page_map,
     report_root = output_base,
@@ -54,7 +82,7 @@ if (is.na(task_id) || task_id < 1L || task_id > length(sample_ids)) {
 
 sample_id <- sample_ids[[task_id]]
 input_path <- file.path(
-  output_root, "xenium", "rl", "07_mapped", "rds",
+  branch_root, "07_mapped", "rds",
   paste0(sample_id, "_RL_QC_Subclusters.rds")
 )
 sample_dir <- file.path(output_base, sample_id)

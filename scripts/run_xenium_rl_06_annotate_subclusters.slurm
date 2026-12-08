@@ -20,6 +20,9 @@ export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
 driver_options=()
+if [[ -n "${RL_ANALYSIS_ID:-}" ]]; then
+  driver_options+=("--analysis-id=${RL_ANALYSIS_ID}")
+fi
 subcluster_resolution="${RL_SUBCLUSTER_RESOLUTION:-0.8}"
 case "${subcluster_resolution}" in
   0.3|0.5|0.8)

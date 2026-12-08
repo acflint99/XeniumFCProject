@@ -132,7 +132,7 @@ if (!qc_only && !remove_supplied) {
   stop(
     "Choose a QC stage explicitly:\n",
     "- --qc-only to create evidence for review\n",
-    "- --remove-clusters=21,22,23,24,25,26,27,28,29,30,31,32,33 for the reviewed VZ QC decision\n",
+    "- --remove-clusters=7,21,22,23,24,25,26,27,28,29,30,31,32,33 for the reviewed VZ QC decision\n",
     "- --remove-clusters=none after review when no cells should be removed"
   )
 }

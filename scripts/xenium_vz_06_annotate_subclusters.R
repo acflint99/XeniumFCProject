@@ -32,7 +32,7 @@ subcluster_resolution_label <- format(
 cluster_column <- paste0("Xenium_snn_res.", subcluster_resolution_label)
 args <- args[!grepl("^--resolution=", args)]
 valid_options <- c(
-  "--review-only", "--apply-reviewed-labels", "--plots-only", "--umaps-only",
+  "--review-only", "--qc-only", "--apply-reviewed-labels", "--plots-only", "--umaps-only",
   "--dry-run", "--overwrite"
 )
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
@@ -40,20 +40,21 @@ if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, 
 if (any(!args %in% valid_options)) {
   stop(
     "Usage: Rscript scripts/xenium_vz_06_annotate_subclusters.R ",
-    "(--review-only|--apply-reviewed-labels|--plots-only|--umaps-only) ",
+    "(--review-only|--qc-only|--apply-reviewed-labels|--plots-only|--umaps-only) ",
     "[--resolution=0.5|0.8|1.0] [--dry-run|--overwrite]"
   )
 }
 review_only <- "--review-only" %in% args
+qc_only <- "--qc-only" %in% args
 apply_reviewed_labels <- "--apply-reviewed-labels" %in% args
 plots_only <- "--plots-only" %in% args
 umaps_only <- "--umaps-only" %in% args
 dry_run <- "--dry-run" %in% args
 overwrite <- "--overwrite" %in% args
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
-if (sum(c(review_only, apply_reviewed_labels, plots_only, umaps_only)) != 1L) {
+if (sum(c(review_only, qc_only, apply_reviewed_labels, plots_only, umaps_only)) != 1L) {
   stop(
-    "Choose exactly one mode: --review-only, --apply-reviewed-labels, or ",
+    "Choose exactly one mode: --review-only, --qc-only, --apply-reviewed-labels, or ",
     "--plots-only/--umaps-only."
   )
 }
@@ -154,6 +155,23 @@ review_outputs <- c(
   review_focused_marker_availability_path,
   review_focused_dotplot_tiff_path, review_focused_dotplot_pdf_path
 )
+review_raw_qc_summary_path <- file.path(
+  table_path,
+  paste0(
+    "Xenium_VZ_RawSubcluster_postQC_QC_Summary_Res",
+    subcluster_resolution_label,
+    ".csv"
+  )
+)
+review_raw_qc_violin_path <- file.path(
+  plot_path,
+  paste0(
+    "Xenium_VZ_RawSubcluster_postQC_QC_Violins_Res",
+    subcluster_resolution_label,
+    ".pdf"
+  )
+)
+review_qc_outputs <- c(review_raw_qc_summary_path, review_raw_qc_violin_path)
 expected_outputs <- c(
   output_path,
   label_manifest_path,
@@ -244,6 +262,8 @@ replicate_review_action <- if (review_only && production_replicate_evidence_requ
 if (dry_run) {
   mode_label <- if (review_only) {
     "VZ post-QC subcluster review"
+  } else if (qc_only) {
+    "VZ post-QC raw-subcluster QC"
   } else if (apply_reviewed_labels) {
     "VZ reviewed-label application"
   } else if (plots_only) {
@@ -256,6 +276,8 @@ if (dry_run) {
       merged_path,
       if (identical(replicate_review_action, "reuse")) replicate_marker_paths else character()
     )
+  } else if (qc_only) {
+    merged_path
   } else if (apply_reviewed_labels) {
     c(
       merged_path, review_outputs,
@@ -288,6 +310,8 @@ if (dry_run) {
     outputs = if (review_only) {
       c(review_outputs, if (production_replicate_evidence_required &&
         replicate_review_action != "reuse") replicate_marker_paths else character())
+    } else if (qc_only) {
+      review_qc_outputs
     } else if (apply_reviewed_labels) {
       expected_outputs
     } else if (plots_only) {
@@ -343,6 +367,8 @@ if (apply_reviewed_labels && production_replicate_evidence_required) {
 }
 mode_outputs <- if (review_only) {
   review_outputs
+} else if (qc_only) {
+  review_qc_outputs
 } else if (umaps_only) {
   umap_refresh_outputs
 } else if (plots_only) {
@@ -354,7 +380,7 @@ existing_outputs <- mode_outputs[file.exists(mode_outputs)]
 if (length(existing_outputs) && !overwrite) {
   stop(
     "Refusing to overwrite existing VZ ",
-    if (review_only) "review" else if (umaps_only) "UMAP" else if (plots_only) "plot" else "subcluster",
+    if (review_only) "review" else if (qc_only) "raw-subcluster QC" else if (umaps_only) "UMAP" else if (plots_only) "plot" else "subcluster",
     " outputs:\n- ",
     paste(existing_outputs, collapse = "\n- "),
     "\nUse --overwrite only after reviewing them."
@@ -621,6 +647,67 @@ if (ncol(obj) == 0L) stop("VZ post-QC input contains zero cells.")
 Idents(obj) <- cluster_column
 current_clusters <- levels(Idents(obj))
 
+if (qc_only) {
+  DefaultAssay(obj) <- "Xenium"
+  qc_columns <- c("nCount_Xenium", "nFeature_Xenium")
+  missing_qc_columns <- setdiff(qc_columns, colnames(obj[[]]))
+  if (length(missing_qc_columns)) {
+    stop(
+      "VZ post-QC input lacks QC metadata: ",
+      paste(missing_qc_columns, collapse = ", ")
+    )
+  }
+  if (anyNA(Idents(obj)) || any(!nzchar(as.character(Idents(obj))))) {
+    stop("VZ post-QC input has missing or empty raw subcluster assignments.")
+  }
+  for (qc_column in qc_columns) {
+    if (any(!is.finite(obj[[qc_column, drop = TRUE]]))) {
+      stop("VZ post-QC input has non-finite values in ", qc_column, ".")
+    }
+  }
+
+  raw_qc_stats <- obj[[]] %>%
+    mutate(raw_cluster = factor(as.character(Idents(obj)), levels = current_clusters)) %>%
+    group_by(raw_cluster) %>%
+    summarise(
+      cell_count = n(),
+      median_counts = median(nCount_Xenium),
+      mean_counts = mean(nCount_Xenium),
+      median_features = median(nFeature_Xenium),
+      mean_features = mean(nFeature_Xenium),
+      .groups = "drop"
+    ) %>%
+    rename(cluster_id = raw_cluster)
+  if (nrow(raw_qc_stats) != length(current_clusters)) {
+    stop("Raw post-QC cluster QC summary is incomplete.")
+  }
+  write.csv(raw_qc_stats, review_raw_qc_summary_path, row.names = FALSE)
+
+  grDevices::cairo_pdf(
+    review_raw_qc_violin_path,
+    width = max(12, 0.55 * length(current_clusters)), height = 8
+  )
+  for (qc_column in qc_columns) {
+    print(
+      VlnPlot(obj, features = qc_column, group.by = cluster_column, pt.size = 0) +
+        ggtitle(paste0(
+          "Xenium VZ raw post-QC cluster QC: ", qc_column,
+          " (resolution ", subcluster_resolution_label, ")"
+        )) +
+        xlab("Raw post-QC cluster") +
+        ylab(qc_column) +
+        theme(
+          axis.text.x = element_text(angle = 45, hjust = 1),
+          legend.position = "none"
+        )
+    )
+  }
+  grDevices::dev.off()
+  message("Wrote raw post-QC cluster QC summary: ", review_raw_qc_summary_path)
+  message("Wrote raw post-QC cluster QC violins: ", review_raw_qc_violin_path)
+  quit(save = "no", status = 0L)
+}
+
 if (review_only) {
   DefaultAssay(obj) <- "Xenium"
   check_mem("STARTING POST-QC SUBCLUSTER REVIEW")
@@ -785,10 +872,11 @@ if (!review_is_current) {
   stop("VZ post-QC input or clusters changed after review; rerun --review-only.")
 }
 
-# Resolution-1 label map approved after review on 2026-11-02. Raw clusters,
+# Resolution-1 label map approved after review on 2026-12-07. Raw clusters,
 # cell IDs, sample IDs, and all pre-existing metadata are retained unchanged.
-# Cluster 23 is collapsed with cluster 5 only at the annotation level; cluster
-# 24 remains Unresolved. The historical resolution-0.8 map remains available.
+# Clusters 7, 12, and 21 share a broad Cycling Progenitors display label while
+# their raw cluster IDs remain distinct. The historical resolution-0.8 map
+# remains available.
 reviewed_label_maps <- list(
   "0.8" = c(
     "0" = "Patterning PCs",
@@ -818,36 +906,40 @@ reviewed_label_maps <- list(
     "24" = "Maturing PCs"
   ),
   "1" = c(
-    "0" = "Early-born Purkinjes",
-    "1" = "MLIs",
+    "0" = "Patterning Purkinjes",
+    "1" = "Bergmann Glia",
     "2" = "Radial Glia",
-    "3" = "Bergmann Glia",
-    "4" = "Astroglia",
-    "5" = "Immature Purkinjes",
-    "6" = "Immature Neurons",
-    "7" = "Late-born Purkinjes 1",
-    "8" = "Late-born Purkinjes 2",
-    "9" = "GABA Progenitors",
-    "10" = "Cycling Radial Glia",
-    "11" = "iCN",
-    "12" = "Golgi Cells",
-    "13" = "Maturing Purkinjes",
-    "14" = "RL VZ",
-    "15" = "Pre-OPCs",
-    "16" = "Cycling Progenitors",
-    "17" = "VZPs",
+    "3" = "GABA Progenitors",
+    "4" = "Early-born Purkinjes",
+    "5" = "Astroglia",
+    "6" = "Maturing Purkinjes",
+    "7" = "Cycling Progenitors",
+    "8" = "iCN",
+    "9" = "Golgi Cells",
+    "10" = "Late-born Purkinjes 1",
+    "11" = "Immature Purkinjes",
+    "12" = "Cycling Progenitors",
+    "13" = "MLIs",
+    "14" = "Pre-OPCs",
+    "15" = "Late-born Purkinjes 2",
+    "16" = "VZPs",
+    "17" = "RL VZ",
     "18" = "OPCs",
-    "19" = "Cycling Progenitors",
-    "20" = "Ependymal Cells",
-    "21" = "Mature UBCs",
-    "22" = "Cycling VZPs",
-    "23" = "Immature Purkinjes",
-    "24" = "Unresolved"
+    "19" = "Ependymal Cells",
+    "20" = "Immature UBCs",
+    "21" = "Cycling Progenitors",
+    "22" = "Mature UBCs",
+    "23" = "Cycling VZPs",
+    "24" = "Cycling Purkinjes",
+    "25" = "Unresolved",
+    "26" = "Unresolved",
+    "27" = "Unresolved",
+    "28" = "Unresolved"
   )
 )
-if (identical(subcluster_resolution_label, "1") && ncol(obj) != 1426298L) {
+if (identical(subcluster_resolution_label, "1") && ncol(obj) != 1362769L) {
   stop(
-    "The approved resolution-1 VZ label map requires the reviewed 1,426,298-cell input; ",
+    "The approved resolution-1 VZ label map requires the reviewed 1,362,769-cell input; ",
     "review changed inputs before labeling."
   )
 }

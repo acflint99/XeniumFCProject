@@ -20,6 +20,7 @@ source(here("scripts", "R", "consensus_labels.R"))
 source(here("scripts", "R", "xenium_unknown_qc_review.R"))
 source(here("scripts", "R", "xenium_unknown_reference_routes.R"))
 source(here("scripts", "R", "xenium_residual_qc_removal.R"))
+source(here("scripts", "R", "rl_analysis_variant.R"))
 source(here("scripts", "color_palette.R"))
 
 config <- load_pipeline_config()
@@ -28,10 +29,11 @@ production_paths <- get_production_output_paths(config)
 
 args <- commandArgs(trailingOnly = TRUE)
 valid_options <- c("--dry-run", "--overwrite")
-unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
+unknown_options <- args[startsWith(args, "--") & !args %in% valid_options & !grepl("^--analysis-id=", args)]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
-if (any(!args %in% valid_options)) {
-  stop("Usage: Rscript scripts/xenium_vz_rl_01_combine_labels.R [--dry-run|--overwrite]")
+analysis_id <- parse_rl_analysis_id(args)
+if (any(!args %in% c(valid_options, grep("^--analysis-id=", args, value = TRUE)))) {
+  stop("Usage: Rscript scripts/xenium_vz_rl_01_combine_labels.R [--dry-run|--overwrite] [--analysis-id=without_ecn]")
 }
 dry_run <- "--dry-run" %in% args
 overwrite <- "--overwrite" %in% args
@@ -40,7 +42,12 @@ residual_qc_state <- load_residual_analysis_state(config)
 
 output_root <- here(config$project$outputs_dir)
 vz_input_dir <- file.path(output_root, "xenium", "vz", "07_mapped", "rds")
-rl_input_dir <- file.path(output_root, "xenium", "rl", "07_mapped", "rds")
+rl_input_dir <- file.path(rl_analysis_root(output_root, analysis_id), "07_mapped", "rds")
+if (nzchar(analysis_id) && !identical(analysis_id, "without_ecn")) {
+  stop("Combined labels only support the default RL analysis or the reviewed without_ecn variant.")
+}
+message("RL analysis: ", if (nzchar(analysis_id)) analysis_id else "default",
+        "; mapping input: ", rl_input_dir)
 residual_input_dir <- file.path(output_root, "xenium", "residual", "06_mapped", "rds")
 rds_dir <- file.path(output_root, "xenium", "vz_rl", "01_combined_labels", "rds")
 plot_dir <- file.path(output_root, "xenium", "vz_rl", "01_combined_labels", "plots")
@@ -286,6 +293,12 @@ for (i in seq_along(sample_ids)) {
     unknown_routes %in% c("route_other", "route_unresolved")
   vz_kept <- !is.na(vz_labels[base_cells]) & nzchar(vz_labels[base_cells])
   rl_kept <- !is.na(rl_labels[base_cells]) & nzchar(rl_labels[base_cells])
+  if (identical(analysis_id, "without_ecn")) {
+    if (any(base_consensus == "eCN" & rl_kept)) {
+      stop(sample_id, " has eCN cells assigned in the without_ecn RL mapping.")
+    }
+    is_rl_target <- is_rl_target & base_consensus != "eCN"
+  }
   residual_kept <- !is.na(residual_labels[base_cells]) &
     nzchar(residual_labels[base_cells])
   if (any(removed_residual & !is_residual_target) ||
@@ -294,6 +307,9 @@ for (i in seq_along(sample_ids)) {
   }
   keep_cells <- (!is_vz_target | vz_kept) & (!is_rl_target | rl_kept) & !removed_residual
   obj <- subset(base_obj, cells = base_cells[keep_cells])
+  obj@misc$combined_rl_analysis <- list(analysis_id = analysis_id,
+    mapping_input_path = rl_input_paths[[i]],
+    ecn_handling = if (identical(analysis_id, "without_ecn")) "retain_consensus" else "regional")
   obj@misc$residual_qc_removal <- list(decision_md5 = residual_qc_state$decision_md5,
     removed_cells = sum(removed_residual), source = residual_qc_state$paths$removed)
   retained_cells <- colnames(obj)
@@ -318,6 +334,9 @@ for (i in seq_along(sample_ids)) {
   expected_rl <- as.character(obj$consensus_label) %in% unlist(
     config$regional_subsets$rl_broad_labels, use.names = FALSE
   ) | (retained_unknown & !is.na(retained_routes) & retained_routes == "route_rl")
+  if (identical(analysis_id, "without_ecn")) {
+    expected_rl <- expected_rl & as.character(obj$consensus_label) != "eCN"
+  }
   expected_residual <- retained_unknown & !is.na(retained_routes) &
     retained_routes %in% c("route_other", "route_unresolved")
   if (!all(has_vz == expected_vz) || !all(has_rl == expected_rl) ||

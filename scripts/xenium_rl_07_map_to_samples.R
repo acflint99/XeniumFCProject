@@ -14,14 +14,18 @@ source(here("scripts", "R", "consensus_labels.R"))
 source(here("scripts", "R", "xenium_unknown_qc_review.R"))
 source(here("scripts", "R", "xenium_vz_rl_qc_routing.R"))
 source(here("scripts", "R", "xenium_unknown_reference_routes.R"))
+source(here("scripts", "R", "rl_analysis_variant.R"))
 
 config <- load_pipeline_config()
 sample_ids <- load_sample_manifest(config)$sample_id
 args <- commandArgs(trailingOnly = TRUE)
 valid_options <- c("--dry-run", "--overwrite")
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
+unknown_options <- unknown_options[!grepl("^--analysis-id=", unknown_options)]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
-if (any(!args %in% valid_options)) {
+analysis_id <- parse_rl_analysis_id(args)
+recognized_args <- c(valid_options, grep("^--analysis-id=", args, value = TRUE))
+if (any(!args %in% recognized_args)) {
   stop("Usage: Rscript scripts/xenium_rl_07_map_to_samples.R [--dry-run|--overwrite]")
 }
 dry_run <- "--dry-run" %in% args
@@ -29,13 +33,14 @@ overwrite <- "--overwrite" %in% args
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
 
 output_root <- here(config$project$outputs_dir)
-output_dir <- file.path(output_root, "xenium", "rl", "07_mapped", "rds")
+branch_root <- rl_analysis_root(output_root, analysis_id)
+output_dir <- file.path(branch_root, "07_mapped", "rds")
 decision_manifest_path <- file.path(
-  output_root, "xenium", "rl", "04_qc", "tables",
+  branch_root, "04_qc", "tables",
   "Xenium_RL_QC_removal_manifest.csv"
 )
 master_path <- file.path(
-  output_root, "xenium", "rl", "06_subclusters", "rds",
+  branch_root, "06_subclusters", "rds",
   "Xenium_RL_subclusters.rds"
 )
 output_names <- paste0(sample_ids, "_RL_QC_Subclusters.rds")

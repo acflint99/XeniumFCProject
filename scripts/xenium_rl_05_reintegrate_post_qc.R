@@ -9,14 +9,18 @@ source(here("scripts", "R", "consensus_labels.R"))
 source(here("scripts", "R", "xenium_vz_rl_qc_routing.R"))
 source(here("scripts", "R", "umap_label_helpers.R"))
 source(here("scripts", "R", "rl_umap_settings.R"))
+source(here("scripts", "R", "rl_analysis_variant.R"))
 
 config <- load_pipeline_config()
 sample_ids <- load_sample_manifest(config)$sample_id
 args <- commandArgs(trailingOnly = TRUE)
 valid_options <- c("--dry-run", "--overwrite", "--plots-only")
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
+unknown_options <- unknown_options[!grepl("^--analysis-id=", unknown_options)]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
-if (any(!args %in% valid_options)) {
+analysis_id <- parse_rl_analysis_id(args)
+recognized_args <- c(valid_options, grep("^--analysis-id=", args, value = TRUE))
+if (any(!args %in% recognized_args)) {
   stop(
     "Usage: Rscript scripts/xenium_rl_05_reintegrate_post_qc.R ",
     "[--plots-only] [--dry-run|--overwrite]"
@@ -28,12 +32,13 @@ plots_only <- "--plots-only" %in% args
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
 
 output_root <- here(config$project$outputs_dir)
-plot_path <- file.path(output_root, "xenium", "rl", "05_post_qc", "plots")
-rds_dir <- file.path(output_root, "xenium", "rl", "05_post_qc", "rds")
-table_dir <- file.path(output_root, "xenium", "rl", "05_post_qc", "tables")
-merged_path <- file.path(output_root, "xenium", "rl", "03_integrated", "rds", "Xenium_RL_integrated.rds")
-removal_path <- file.path(output_root, "xenium", "rl", "04_qc", "tables", "Xenium_RL_QC_removal_manifest.csv")
-review_path <- file.path(output_root, "xenium", "rl", "04_qc", "tables", "Xenium_RL_QC_review_manifest.csv")
+branch_root <- rl_analysis_root(output_root, analysis_id)
+plot_path <- file.path(branch_root, "05_post_qc", "plots")
+rds_dir <- file.path(branch_root, "05_post_qc", "rds")
+table_dir <- file.path(branch_root, "05_post_qc", "tables")
+merged_path <- file.path(branch_root, "03_integrated", "rds", "Xenium_RL_integrated.rds")
+removal_path <- file.path(branch_root, "04_qc", "tables", "Xenium_RL_QC_removal_manifest.csv")
+review_path <- file.path(branch_root, "04_qc", "tables", "Xenium_RL_QC_review_manifest.csv")
 output_path <- file.path(rds_dir, "Xenium_RL_postQC.rds")
 provenance_path <- file.path(table_dir, "Xenium_RL_postQC_manifest.csv")
 full_res_list <- c(0.3, 0.5, 0.8)
@@ -484,13 +489,14 @@ for(res in res_list) {
                pt.size = 0.6,
                alpha = 0.8) + 
     ggtitle(paste0("Refined RL UMAP - Resolution ", res)) +
+    coord_fixed() +
     theme_classic() +
     theme(plot.title = element_text(hjust = 0.5, face = "bold"))
   
   Cairo::CairoTIFF(
     filename = file.path(plot_path, paste0("Xenium_RL_PostQC_UMAP_Res_", res, ".tif")),
-    width = 10,
-    height = 8,
+    width = 12,
+    height = 9,
     units = "in",
     res = 600
   )

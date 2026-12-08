@@ -36,15 +36,19 @@ run_umap_with_workers <- function(object, ...) {
 }
 
 args <- commandArgs(trailingOnly = TRUE)
-valid_options <- c("--process-only", "--plots-only", "--dry-run", "--overwrite")
+valid_options <- c("--process-only", "--plots-only", "--purkinje-dotplot-only", "--purkinje-heatmap-only", "--dry-run", "--overwrite")
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
 if (any(!args %in% valid_options)) stop("All arguments must be named options.")
 process_only <- "--process-only" %in% args
 plots_only <- "--plots-only" %in% args
+purkinje_dotplot_only <- "--purkinje-dotplot-only" %in% args
+purkinje_heatmap_only <- "--purkinje-heatmap-only" %in% args
 dry_run <- "--dry-run" %in% args
 overwrite <- "--overwrite" %in% args
-if (process_only && plots_only) stop("Choose --process-only or --plots-only, not both.")
+if (sum(process_only, plots_only, purkinje_dotplot_only, purkinje_heatmap_only) != 1L) {
+  stop("Choose exactly one of --process-only, --plots-only, --purkinje-dotplot-only, or --purkinje-heatmap-only.")
+}
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
 
 output_root <- here(config$project$outputs_dir)
@@ -70,24 +74,35 @@ message("Combined merge input: ", input_path)
 message("Combined processed object: ", processed_path)
 message("Combined plot directory: ", plot_dir)
 
-plot_names <- c(nonspatial_plot_spec()$filename, "Xenium_Merged_plot_manifest.csv",
-                "Xenium_Merged_Heatmap_marker_summary.csv")
+plot_specs <- nonspatial_plot_spec()
+plot_names <- if (purkinje_dotplot_only) {
+  c(plot_specs$filename[plot_specs$family == "purkinje"], "Xenium_Purkinje_Specific_DotPlot_manifest.csv")
+} else if (purkinje_heatmap_only) {
+  c("Xenium_Purkinje_Subcluster_Top10_Heatmap.tif",
+    "Xenium_Purkinje_Subcluster_Top10_Heatmap.pdf",
+    "Xenium_Purkinje_Subcluster_Top10_Heatmap_marker_summary.csv",
+    "Xenium_Purkinje_Subcluster_Top10_Heatmap_manifest.csv")
+} else {
+  c(plot_specs$filename, "Xenium_Merged_plot_manifest.csv",
+    "Xenium_Merged_Heatmap_marker_summary.csv",
+    "Xenium_Merged_Subcluster_Heatmap_marker_summary.csv")
+}
 plot_paths <- file.path(plot_dir, plot_names)
 
 if (dry_run) {
   compact_dry_run(
     paste0(
       "Combined regional analysis [",
-      if (process_only) "processing" else if (plots_only) "plotting" else "inspection",
+      if (process_only) "processing" else if (plots_only) "plotting" else if (purkinje_dotplot_only) "Purkinje DotPlot refresh" else "Purkinje top-10 heatmap refresh",
       "]"
     ),
-    inputs = if (plots_only) c(processed_path, processed_manifest_path, input_path) else c(input_path, input_manifest_path),
+    inputs = if (plots_only || purkinje_dotplot_only || purkinje_heatmap_only) c(processed_path, processed_manifest_path, input_path) else c(input_path, input_manifest_path),
     outputs = c(processed_path, processed_manifest_path, plot_paths)
   )
   quit(save = "no", status = 0L)
 }
-if (!process_only && !plots_only) {
-  stop("Choose --process-only for integration or --plots-only after processing.")
+if (!process_only && !plots_only && !purkinje_dotplot_only && !purkinje_heatmap_only) {
+  stop("Choose --process-only for integration, --plots-only after processing, --purkinje-dotplot-only, or --purkinje-heatmap-only.")
 }
 
 if (process_only) {
@@ -199,8 +214,18 @@ if (!all(required_reductions %in% Reductions(merged_obj))) {
 }
 set.seed(config$runtime$random_seed)
 
-render_nonspatial_merge_plots(
-  merged_obj, plot_dir = plot_dir, sample_ids = sample_ids,
-  seed = config$runtime$random_seed, processed_path = processed_path
-)
-message("Saved combined plots without rerunning integration.")
+if (purkinje_dotplot_only) {
+  render_purkinje_specific_dotplot(merged_obj, plot_dir = plot_dir, processed_path = processed_path)
+  message("Saved Purkinje-specific DotPlot without rerunning integration or other plot families.")
+} else if (purkinje_heatmap_only) {
+  render_purkinje_top10_heatmap(
+    merged_obj, plot_dir = plot_dir, seed = config$runtime$random_seed, processed_path = processed_path
+  )
+  message("Saved Purkinje-only top-10 marker heatmap without rerunning integration or other plot families.")
+} else {
+  render_nonspatial_merge_plots(
+    merged_obj, plot_dir = plot_dir, sample_ids = sample_ids,
+    seed = config$runtime$random_seed, processed_path = processed_path
+  )
+  message("Saved combined plots without rerunning integration.")
+}

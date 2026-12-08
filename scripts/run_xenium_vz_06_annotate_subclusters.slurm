@@ -39,6 +39,9 @@ case "${VZ_SUBCLUSTER_MODE:-review}" in
     # Review generates absent replicate evidence and reuses matching evidence.
     driver_options+=(--review-only)
     ;;
+  qc)
+    driver_options+=(--qc-only)
+    ;;
   apply)
     driver_options+=(--apply-reviewed-labels)
     ;;
@@ -49,7 +52,7 @@ case "${VZ_SUBCLUSTER_MODE:-review}" in
     driver_options+=(--umaps-only)
     ;;
   *)
-    echo "VZ_SUBCLUSTER_MODE must be 'review', 'apply', 'refresh-plots', or 'refresh-umaps'." >&2
+    echo "VZ_SUBCLUSTER_MODE must be 'review', 'qc', 'apply', 'refresh-plots', or 'refresh-umaps'." >&2
     exit 2
     ;;
 esac

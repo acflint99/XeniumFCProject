@@ -16,6 +16,7 @@ source(here("scripts", "R", "config.R"))
 source(here("scripts", "R", "consensus_labels.R"))
 source(here("scripts", "R", "xenium_vz_rl_unknown_qc.R"))
 source(here("scripts", "R", "xenium_vz_rl_qc_routing.R"))
+source(here("scripts", "R", "rl_analysis_variant.R"))
 
 config <- load_pipeline_config()
 sample_ids <- load_sample_manifest(config)$sample_id
@@ -30,11 +31,13 @@ remove_value <- if (remove_supplied) sub("^--remove-clusters=", "", remove_args)
 exact_options <- c("--qc-only", "--dry-run", "--overwrite")
 unknown_options <- args[startsWith(args, "--") & !args %in% exact_options &
                           !grepl("^--remove-clusters=", args)]
+unknown_options <- unknown_options[!grepl("^--analysis-id=", unknown_options)]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
 if (any(!startsWith(args, "--"))) stop("All arguments must be named options.")
 qc_only <- "--qc-only" %in% args
 dry_run <- "--dry-run" %in% args
 overwrite <- "--overwrite" %in% args
+analysis_id <- parse_rl_analysis_id(args)
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
 if (qc_only && remove_supplied) stop("Choose --qc-only or --remove-clusters, not both.")
 
@@ -45,11 +48,12 @@ if (remove_supplied && !identical(tolower(trimws(remove_value)), "none")) {
 }
 
 output_root <- here(config$project$outputs_dir)
-merged_path <- file.path(output_root, "xenium", "rl", "03_integrated", "rds", "Xenium_RL_integrated.rds")
+branch_root <- rl_analysis_root(output_root, analysis_id)
+merged_path <- file.path(branch_root, "03_integrated", "rds", "Xenium_RL_integrated.rds")
 input_dir <- production_paths$consensus_rds_dir
-output_dir <- file.path(output_root, "xenium", "rl", "04_qc", "rds")
-plot_dir <- file.path(output_root, "xenium", "rl", "04_qc", "plots")
-table_dir <- file.path(output_root, "xenium", "rl", "04_qc", "tables")
+output_dir <- file.path(branch_root, "04_qc", "rds")
+plot_dir <- file.path(branch_root, "04_qc", "plots")
+table_dir <- file.path(branch_root, "04_qc", "tables")
 
 input_names <- paste0(sample_ids, "_Consensus_annotated.rds")
 input_paths <- file.path(input_dir, input_names)

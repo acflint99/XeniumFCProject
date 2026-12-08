@@ -18,6 +18,9 @@ cd /home/acflint/R/Projects/XeniumFCProject || exit 1
 
 plot_mode="${RL_PLOTS_MODE:-samples}"
 driver_options=()
+if [[ -n "${RL_ANALYSIS_ID:-}" ]]; then
+  driver_options+=("--analysis-id=${RL_ANALYSIS_ID}")
+fi
 if [[ "${RL_PLOTS_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi

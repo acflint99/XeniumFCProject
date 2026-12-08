@@ -58,10 +58,17 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
     paste(sample_id, "RL Subclusters"),
     targets = sample_rl_order
   )
-  rl_lineage_clusters <- c(
-    "RL SVZ", "Immature UBCs", "Mature UBCs", "Prolif GCPs", "Maturing GCPs",
-    "Differentiating GCs", "Migrating GCs", "Mature GCs"
+  rl_targets <- c("RL VZ", "RL SVZ", "RL SVZ 1", "RL SVZ 2", "Cycling RL SVZ Progenitors")
+  ubc_targets <- c(
+    "Immature UBCs", "Immature UBCs 1", "Immature UBCs 2",
+    "Mature UBCs", "Mature UBCs 1", "Mature UBCs 2", "Mature UBCs 3"
   )
+  granule_targets <- c(
+    "Prolif GCPs", "Prolif GCPs 1", "Prolif GCPs 2", "Cycling GCPs",
+    "Maturing GCPs", "Differentiating GCs", "Migrating GCs", "Migrating GCs 1",
+    "Migrating GCs 2", "Mature GCs"
+  )
+  rl_lineage_clusters <- c(rl_targets, ubc_targets, granule_targets)
   p_global_no_other <- build_layered_spatial_plot(
     spatial_data,
     rl_palette,
@@ -69,10 +76,10 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
     targets = rl_lineage_clusters
   )
   highlight_definitions <- list(
-    RL_Lineage = "RL SVZ",
-    Granule_Lineage = c("Prolif GCPs", "Maturing GCPs", "Differentiating GCs", "Migrating GCs", "Mature GCs"),
-    `Granule&RL_Lineage` = c("RL SVZ", "Prolif GCPs", "Maturing GCPs", "Differentiating GCs", "Migrating GCs", "Mature GCs"),
-    UBC_Lineage = c("RL SVZ", "Immature UBCs", "Mature UBCs")
+    RL_Lineage = rl_targets,
+    Granule_Lineage = granule_targets,
+    `Granule&RL_Lineage` = c(rl_targets, granule_targets),
+    UBC_Lineage = c(rl_targets, ubc_targets)
   )
   highlight_plots <- lapply(names(highlight_definitions), function(plot_name) {
     build_layered_spatial_plot(
@@ -85,10 +92,14 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
   names(highlight_plots) <- names(highlight_definitions)
 
   lineage_rows <- list(
-    c("RL SVZ", "Immature UBCs", "Mature UBCs"),
-    c("Prolif GCPs", "Maturing GCPs", "Differentiating GCs", "Migrating GCs", "Mature GCs")
+    rl_targets,
+    ubc_targets,
+    granule_targets
   )
-  other_rows <- list(c("Bergmann Glia", "Maturing Purkinjes", "eCN", "GABA Progenitors", "Microglia", "Vascular"))
+  other_rows <- list(c(
+    "Bergmann Glia", "Late-born Purkinjes 1", "Maturing Purkinjes",
+    "Cycling Progenitors", "eCN", "GABA Progenitors", "Microglia", "Vascular", "Unresolved"
+  ))
   p_facet <- build_faceted_spatial_rows(spatial_data, rl_palette, lineage_rows)
   p_other <- build_faceted_spatial_rows(spatial_data, rl_palette, other_rows)
 

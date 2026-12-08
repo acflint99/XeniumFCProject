@@ -6,26 +6,42 @@ options(bitmapType = "cairo")
 
 suppressPackageStartupMessages(library(here))
 source(here("scripts", "R", "config.R"))
+source(here("scripts", "R", "rl_analysis_variant.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 valid_options <- c("--dry-run", "--overwrite")
 unknown_options <- args[startsWith(args, "--") & !args %in% valid_options]
+unknown_options <- unknown_options[!grepl("^--analysis-id=", unknown_options)]
 if (length(unknown_options)) stop("Unknown option(s): ", paste(unknown_options, collapse = ", "))
-if (any(!args %in% valid_options)) {
+analysis_id <- parse_rl_analysis_id(args)
+recognized_args <- c(valid_options, grep("^--analysis-id=", args, value = TRUE))
+if (any(!args %in% recognized_args)) {
   stop("Usage: Rscript scripts/xenium_rl_09_plot_counts.R [--dry-run|--overwrite]")
 }
 dry_run <- "--dry-run" %in% args
 overwrite <- "--overwrite" %in% args
 if (dry_run && overwrite) stop("--dry-run and --overwrite cannot be combined.")
 
-input_path <- here("outputs", "xenium", "rl", "06_subclusters", "rds", "Xenium_RL_subclusters.rds")
-plot_dir <- here("outputs", "xenium", "rl", "09_cluster_counts", "plots")
+branch_root <- rl_analysis_root(here("outputs"), analysis_id)
+input_path <- file.path(branch_root, "06_subclusters", "rds", "Xenium_RL_subclusters.rds")
+plot_dir <- file.path(branch_root, "09_cluster_counts", "plots")
 
 # 1. Define a named list of your cluster sets
 cluster_sets <- list(
   "Granule_Lineage" = c("Prolif GCPs", "Maturing GCPs", "Differentiating GCs", "Migrating GCs", "Mature GCs"),
   "UBC_Lineage" = c("RL SVZ", "Immature UBCs", "Mature UBCs")
 )
+if (identical(analysis_id, "without_ecn")) {
+  # Keep the existing lineage definitions and include the newly approved
+  # numbered and lineage-specific cycling states in their denominators.
+  cluster_sets <- list(
+    Granule_Lineage = c("Prolif GCPs 1", "Prolif GCPs 2", "Cycling GCPs",
+                        "Differentiating GCs", "Migrating GCs 1", "Migrating GCs 2", "Mature GCs"),
+    UBC_Lineage = c("RL SVZ 1", "RL SVZ 2", "Cycling RL SVZ Progenitors",
+                    "Immature UBCs 1", "Immature UBCs 2",
+                    "Mature UBCs 1", "Mature UBCs 2", "Mature UBCs 3")
+  )
+}
 
 # Intentional one-sample-per-PCW cohort for the developmental comparison.
 # This is not the complete 34-sample manifest by design.

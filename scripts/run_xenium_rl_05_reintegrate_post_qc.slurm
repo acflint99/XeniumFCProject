@@ -27,6 +27,9 @@ export RL_POST_QC_CLUSTER_WORKERS="${RL_POST_QC_CLUSTER_WORKERS:-1}"
 # submission when the lockfile changes; never mutate the library inside a job.
 
 driver_options=()
+if [[ -n "${RL_ANALYSIS_ID:-}" ]]; then
+  driver_options+=("--analysis-id=${RL_ANALYSIS_ID}")
+fi
 if [[ "${RL_POST_QC_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi

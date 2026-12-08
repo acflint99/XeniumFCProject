@@ -15,7 +15,16 @@ module load rc-base
 module load R/4.4.1-foss-2023b
 cd /home/acflint/R/Projects/XeniumFCProject || exit 1
 
-driver_options=(--plots-only)
+plot_mode="${COMBINED_PLOTS_MODE:-all}"
+case "${plot_mode}" in
+  all) driver_options=(--plots-only) ;;
+  purkinje-dotplot) driver_options=(--purkinje-dotplot-only) ;;
+  purkinje-heatmap) driver_options=(--purkinje-heatmap-only) ;;
+  *)
+    echo "COMBINED_PLOTS_MODE must be 'all', 'purkinje-dotplot', or 'purkinje-heatmap'; received '${plot_mode}'." >&2
+    exit 2
+    ;;
+esac
 if [[ "${COMBINED_PLOTS_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
 fi
