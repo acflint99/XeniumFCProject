@@ -9,10 +9,7 @@ suppressPackageStartupMessages(library(here))
 source(here("scripts", "R", "config.R"))
 source(here("scripts", "color_palette.R"))
 
-pc_groups <- c(
-  "Early-born Purkinjes", "Immature Purkinjes", "Late-born Purkinjes 1",
-  "Late-born Purkinjes 2", "Maturing Purkinjes"
-)
+pc_groups <- intersect(vz_subcluster_order, vz_dotplot_group_identities[["Purkinje"]])
 # The expanded panel combines the existing production panel with conserved PC
 # identity and developmental-patterning candidates from developmental atlases.
 # Availability is evaluated sample-by-sample; absent panel genes are recorded,
@@ -21,21 +18,22 @@ marker_sets <- list(
   "Purkinje core" = c("RORA", "PCP4", "CA8", "CALB1", "ITPR1", "SKOR2", "DAB1", "FOXP2"),
   "Birth timing / patterning" = c("PTGER3", "FOXP1", "FOXP4", "EBF1", "EBF2", "EN1", "NDNF", "TRPC3", "TMEFF2", "ETV1", "RORB"),
   "Differentiation / connectivity" = c("PCDH10", "EPHA4", "AJAP1", "NXPH4", "NELL1", "VSTM2L", "CNTNAP4", "KCNC3", "NEFL", "BCL11A", "NPTX2", "RFTN1"),
-  "Immature neuronal state" = c("DCX", "STMN2", "TUBB2B")
+  "Immature neuronal state" = c("DCX", "STMN2", "TUBB2B", "STMN1", "NREP"),
+  "Additional post-QC candidates" = c("POSTN", "MAB21L2", "KITLG", "COL4A2", "CDH13", "PRMT8", "SCG2"),
+  "Cycling state" = c("TOP2A", "CENPF", "TPX2", "CCNB1")
 )
-# This lean primary panel uses the best current marker pair for each group.
-# It is descriptive rather than a relabeling rule: the expanded panel below
-# retains weaker and shared candidates for transparent review.
+# These candidates reflect the resolution-1 marker review and Stage-6 heatmap.
+# Immature-neuronal and cycling genes test state, alongside the core-PC panel.
 canonical_candidates <- list(
-  "Early-born Purkinjes" = c("PTGER3", "FOXP1"),
-  "Immature Purkinjes" = c("FOXP4", "DCX"),
-  # VSTM2L is a Purkinje-associated gene; its placement here is driven by the
-  # reproducible Late-born 1 enrichment in this dataset, not a claim of an
-  # established subtype-specific marker in the published literature.
-  "Late-born Purkinjes 1" = c("EBF2", "VSTM2L"),
-  "Late-born Purkinjes 2" = c("EN1", "PCDH10"),
-  "Maturing Purkinjes" = c("NXPH4", "NELL1")
+  "Patterning Purkinjes" = c("PTGER3", "COL4A2", "CNTNAP4"),
+  "Immature Purkinjes" = c("DCX", "STMN1", "NREP"),
+  "Early-born Purkinjes" = c("FOXP4", "EBF1", "KITLG"),
+  "Late-born Purkinjes 1" = c("CDH13", "PRMT8", "EN1"),
+  "Late-born Purkinjes 2" = c("NELL1", "TMEFF2", "TRPC3"),
+  "Maturing Purkinjes" = c("MAB21L2", "SCG2", "EBF2"),
+  "Cycling Purkinjes" = c("TOP2A", "CENPF", "TPX2")
 )
+stopifnot(identical(pc_groups, names(canonical_candidates)))
 marker_genes <- unique(unlist(marker_sets, use.names = FALSE))
 canonical_genes <- unique(unlist(canonical_candidates, use.names = FALSE))
 canonical_gene_order <- unlist(canonical_candidates, use.names = FALSE)
@@ -45,16 +43,10 @@ names(canonical_gene_groups) <- canonical_gene_order
 # followed by the same developmental sequence as the primary panel, then the
 # unresolved/secondary candidates. This prevents broad markers from visually
 # masquerading as a defining subcluster pair.
-expanded_gene_order <- c(
-  "RORA", "PCP4", "CA8", "CALB1", "ITPR1", "SKOR2", "DAB1", "FOXP2",
-  "PTGER3", "FOXP1", "RORB", "TMEFF2",
-  "FOXP4", "DCX", "STMN2", "TUBB2B",
-  "EBF2", "VSTM2L", "EBF1", "NDNF",
-  "EN1", "PCDH10", "AJAP1", "EPHA4", "NPTX2", "ETV1",
-  "NXPH4", "NELL1",
-  "TRPC3", "CNTNAP4", "KCNC3", "NEFL", "BCL11A", "RFTN1"
-)
-if (!setequal(expanded_gene_order, marker_genes)) stop("Expanded Purkinje marker order does not cover the configured marker panel.")
+expanded_gene_order <- unique(c(marker_sets[["Purkinje core"]], canonical_gene_order, marker_genes))
+if (!all(canonical_genes %in% marker_genes) || anyDuplicated(canonical_gene_order)) {
+  stop("Candidate markers must be unique and included in the expanded Purkinje panel.")
+}
 
 args <- commandArgs(trailingOnly = TRUE)
 valid_options <- c("--dry-run", "--overwrite")
@@ -87,6 +79,7 @@ output_paths <- file.path(c(table_dir, table_dir, table_dir, table_dir, table_di
   "Xenium_VZ_Purkinje_CanonicalCandidate_DotPlot.tif",
   "Xenium_VZ_Purkinje_SubclusterValidation_Report.pdf"
 ))
+output_paths <- c(output_paths, file.path(plot_dir, "Xenium_VZ_Purkinje_SampleConsistency_DotPlot.pdf"))
 if (dry_run) {
   ok <- compact_dry_run("VZ Purkinje subcluster validation (paths only; no RDS loading)",
                         inputs = input_paths, outputs = output_paths,
@@ -180,16 +173,27 @@ for (i in seq_along(input_paths)) {
   assay <- "Xenium"
   normalized <- matrix_layer(object, assay, "data")
   raw_counts <- matrix_layer(object, assay, "counts")
-  genes <- intersect(marker_genes, rownames(normalized))
+  genes <- Reduce(intersect, list(marker_genes, rownames(normalized), rownames(raw_counts)))
+  if (!length(genes)) stop(sample_id, " has no panel genes in both Xenium layers.")
+  availability[[i]]$present_in_both_layers <- marker_genes %in% genes
+  for (layer in list(normalized, raw_counts)) {
+    if (!all(pc_cells %in% colnames(layer))) stop(sample_id, " lacks Purkinje cells in a Xenium layer.")
+  }
   pc_labels <- labels[match(pc_cells, colnames(object))]
   for (group in observed_groups) {
     target <- pc_cells[pc_labels == group]
     background <- setdiff(pc_cells, target)
-    if (!length(background)) next
     target_mean <- Matrix::rowMeans(normalized[genes, target, drop = FALSE])
-    background_mean <- Matrix::rowMeans(normalized[genes, background, drop = FALSE])
     target_detection <- Matrix::rowMeans(raw_counts[genes, target, drop = FALSE] > 0)
-    background_detection <- Matrix::rowMeans(raw_counts[genes, background, drop = FALSE] > 0)
+    background_mean <- background_detection <- rep(NA_real_, length(genes))
+    if (length(background)) {
+      background_mean <- Matrix::rowMeans(normalized[genes, background, drop = FALSE])
+      background_detection <- Matrix::rowMeans(raw_counts[genes, background, drop = FALSE] > 0)
+    }
+    if (any(!is.finite(c(target_mean, target_detection))) ||
+        (length(background) && any(!is.finite(c(background_mean, background_detection))))) {
+      stop(sample_id, " has non-finite marker summaries for ", group, ".")
+    }
     enrichment[[length(enrichment) + 1L]] <- data.frame(
       sample_id = sample_id, PCW = pcw_values, VZ_subcluster = group, gene = genes,
       target_cells = length(target), background_purkinje_cells = length(background),
@@ -209,13 +213,20 @@ enrichment <- do.call(rbind, enrichment)
 nonempty_homophily <- Filter(function(x) is.data.frame(x) && nrow(x) > 0L, homophily)
 homophily <- if (length(nonempty_homophily)) do.call(rbind, nonempty_homophily) else data.frame()
 if (!nrow(enrichment)) stop("No marker enrichment rows were generated.")
-consistency <- do.call(rbind, lapply(split(enrichment, interaction(enrichment$VZ_subcluster, enrichment$gene, drop = TRUE)), function(frame) {
+missing_groups <- setdiff(pc_groups, unique(enrichment$VZ_subcluster))
+if (length(missing_groups)) stop("Mapped inputs lack expected Purkinje subclusters: ", paste(missing_groups, collapse = ", "))
+contrast <- enrichment[enrichment$background_purkinje_cells > 0L, , drop = FALSE]
+if (!nrow(contrast)) stop("No within-sample Purkinje contrasts are available.")
+consistency <- do.call(rbind, lapply(split(contrast, interaction(contrast$VZ_subcluster, contrast$gene, drop = TRUE)), function(frame) {
   positive <- frame$mean_expression_difference > 0
-  n <- sum(!is.na(positive))
-  p <- if (n) 2 * stats::pbinom(min(sum(positive), sum(!positive)), size = n, prob = 0.5) else NA_real_
+  negative <- frame$mean_expression_difference < 0
+  n <- nrow(frame)
+  nonzero <- sum(positive | negative)
+  p <- if (nonzero) 2 * stats::pbinom(min(sum(positive), sum(negative)), size = nonzero, prob = 0.5) else NA_real_
   data.frame(VZ_subcluster = frame$VZ_subcluster[[1]], gene = frame$gene[[1]],
              marker_category = availability$marker_category[match(frame$gene[[1]], availability$gene)],
-             samples_tested = n, positive_effect_samples = sum(positive), positive_effect_fraction = mean(positive),
+             samples_tested = n, nonzero_effect_samples = nonzero,
+             positive_effect_samples = sum(positive), positive_effect_fraction = mean(positive),
              median_mean_expression_difference = stats::median(frame$mean_expression_difference),
              median_detection_fraction_difference = stats::median(frame$detection_fraction_difference),
              median_target_detection_fraction = stats::median(frame$target_detection_fraction),
@@ -285,11 +296,34 @@ make_dotplot <- function(frame, title, subtitle, gene_order = NULL, gene_groups 
   plot
 }
 expanded_plot <- make_dotplot(enrichment[enrichment$gene %in% marker_genes, , drop = FALSE],
-                              "Expanded Purkinje marker review panel", "Core-PC genes first, followed by the developmental sequence and unresolved secondary candidates; colors compare subclusters within each gene.",
+                              "Expanded Purkinje marker review panel", "Cell-weighted expression across samples. Colors compare subclusters within each gene.",
                               gene_order = expanded_gene_order)
 canonical_plot <- make_dotplot(enrichment[enrichment$gene %in% canonical_genes, , drop = FALSE],
-                               "Purkinje subcluster primary marker panel", "Evidence-led pairs are ordered by developmental subcluster; Immature markers represent a developmental state, not a discrete lineage.",
+                               "Purkinje subcluster candidate markers", "Cell-weighted expression across samples. Immature and cycling markers test developmental state.",
                                gene_order = canonical_gene_order, gene_groups = canonical_gene_groups)
+sample_plot_data <- canonical_summary
+if (!nrow(sample_plot_data)) stop("No candidate markers have within-sample contrasts.")
+sample_plot_data$gene <- factor(sample_plot_data$gene, levels = canonical_gene_order)
+sample_plot_data$VZ_subcluster <- factor(sample_plot_data$VZ_subcluster, levels = rev(pc_groups))
+sample_plot_data$candidate_group <- factor(
+  unname(canonical_gene_groups[as.character(sample_plot_data$gene)]), levels = pc_groups
+)
+consistency_plot <- ggplot2::ggplot(sample_plot_data, ggplot2::aes(gene, VZ_subcluster)) +
+  ggplot2::geom_point(ggplot2::aes(size = samples_tested, colour = positive_effect_fraction)) +
+  ggplot2::facet_grid(. ~ candidate_group, scales = "free_x", space = "free_x") +
+  ggplot2::scale_size_area(name = "Samples compared", max_size = 7) +
+  ggplot2::scale_colour_gradient2(
+    low = "#2166AC", mid = "grey90", high = "#B2182B",
+    midpoint = 0.5, limits = c(0, 1), labels = scales::percent,
+    name = "Samples with higher\nexpression in target"
+  ) +
+  ggplot2::labs(
+    title = "Purkinje marker consistency across samples",
+    subtitle = "Each sample compares the row's subcluster with all other Purkinje cells in that sample. Ties count as no increase.",
+    x = NULL, y = NULL
+  ) +
+  ggplot2::theme_classic(base_size = 12) +
+  ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1), legend.position = "top")
 abundance_frame <- counts[is.finite(counts$cells) & counts$cells > 0L &
                             is.finite(counts$fraction_of_purkinje_cells), , drop = FALSE]
 if (!nrow(abundance_frame)) stop("No positive, finite Purkinje subcluster counts are available for the age-composition plot.")
@@ -329,7 +363,8 @@ Cairo::CairoTIFF(output_paths[[10]], width = 18, height = 6, units = "in", res =
 ggplot2::ggsave(output_paths[[11]], canonical_plot, device = grDevices::cairo_pdf, width = 18, height = 6, limitsize = FALSE)
 Cairo::CairoTIFF(output_paths[[12]], width = 18, height = 6, units = "in", res = 600); print(canonical_plot); grDevices::dev.off()
 grDevices::cairo_pdf(output_paths[[13]], width = 14, height = 9, onefile = TRUE)
-print(expanded_plot); print(canonical_plot); print(abundance_plot); if (nrow(homophily)) print(homophily_plot); grDevices::dev.off()
+print(expanded_plot); print(canonical_plot); print(consistency_plot); print(abundance_plot); if (nrow(homophily)) print(homophily_plot); grDevices::dev.off()
+ggplot2::ggsave(output_paths[[14]], consistency_plot, device = grDevices::cairo_pdf, width = 18, height = 6)
 write.csv(availability, output_paths[[1]], row.names = FALSE)
 write.csv(counts, output_paths[[2]], row.names = FALSE)
 write.csv(enrichment, output_paths[[3]], row.names = FALSE)
@@ -341,7 +376,8 @@ write.csv(data.frame(
   created_at_utc = format(Sys.time(), tz = "UTC", usetz = TRUE), samples = length(sample_ids),
   input_rds_pattern = file.path(output_root, "xenium", "vz", "07_mapped", "rds", "*_VZ_QC_Subclusters.rds"),
   label_column = "VZ_subcluster", assay = "Xenium", expression_layer = "data", detection_layer = "counts",
-  inference_unit = "sample", marker_test = "within-sample target Purkinje subcluster versus all other Purkinje subclusters; two-sided sign test across samples",
+  inference_unit = "sample", marker_test = "within-sample target versus other Purkinje cells; two-sided sign test across samples with nonzero differences",
+  candidate_markers = "Xenium post-QC resolution-1 marker review and Stage-6 Top5 heatmap",
   spatial_metric = "mean fraction of ten nearest Purkinje neighbors with same label minus observed within-sample label fraction",
   marker_sources = "Sepp et al. Nature 2024 (doi:10.1038/s41586-023-06884-x); human fetal cerebellum atlases (doi:10.1038/s41421-024-00656-1); Wizeman et al. eLife 2019 (doi:10.7554/eLife.42385)",
   stringsAsFactors = FALSE), output_paths[[8]], row.names = FALSE)
