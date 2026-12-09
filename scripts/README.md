@@ -2998,7 +2998,7 @@ results after the first run to refine these estimates.
 ### VZ Purkinje subcluster validation
 
 `xenium_vz_10_purkinje_subcluster_validation.R` is a read-only, sample-aware
-validation stage for the five approved Purkinje subclusters. It reads each
+validation stage for the seven approved Purkinje subclusters. It reads each
 Stage-7 mapped VZ sample separately, retains the current `VZ_subcluster`
 labels, and writes results to
 `outputs/xenium/vz/10_purkinje_subcluster_validation/`. It produces per-sample
@@ -3006,14 +3006,18 @@ subcluster counts; marker availability; within-sample target-versus-other-PC
 expression and detection differences; sample-level sign-test consistency;
 ten-nearest-neighbor spatial label homophily; an expanded reference-informed
 marker DotPlot; and a separate ordered, multi-gene marker-optimization
-DotPlot. The expanded panel adds conserved Purkinje core genes (`RORA`, `PCP4`,
+DotPlot. A sample-consistency DotPlot shows the fraction of eligible samples
+with higher normalized expression in the target than in other Purkinje cells
+from the same sample. Dot size shows the number of eligible samples. Ties
+count as no increase in the plot and are excluded from the sign test.
+The expanded panel adds conserved Purkinje core genes (`RORA`, `PCP4`,
 `CA8`, `SKOR2`, `FOXP2`), birth-timing/patterning candidates (`TRPC3`, `TMEFF2`),
 and the existing project markers. Candidate markers are not treated as
 exclusive or as relabeling evidence: review the sample-aware validation table
 before interpreting a gene as subcluster specific. The primary marker DotPlot
-uses the current evidence-led pairs (`PTGER3`/`FOXP1`, `FOXP4`/`DCX`,
-`EBF2`/`VSTM2L`, `EN1`/`PCDH10`, and `NXPH4`/`NELL1`) in the sequence
-Early-born, Immature, Late-born 1, Late-born 2, and Maturing. The expanded
+uses candidates from the current resolution-1 review in shared display order:
+Patterning, Immature, Early-born, Late-born 1, Late-born 2, Maturing, and
+Cycling. The expanded
 review panel retains alternatives and shared markers, including an immature
 neuronal-state block (`DCX`, `STMN2`, `TUBB2B`), but orders them after core-PC
 identity markers so they are not misread as defining pairs. The age-composition
