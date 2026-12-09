@@ -8,16 +8,20 @@ source(here("scripts", "color_palette.R"))
 config <- load_pipeline_config()
 branch <- rl_analysis_root(here(config$project$outputs_dir), "without_ecn")
 input <- file.path(branch, "06_subclusters", "rds", "Xenium_RL_subclusters.rds")
-output_dir <- file.path(branch, "06e_extended_marker_review")
-outputs <- file.path(output_dir, c("Xenium_RL_Extended_Marker_DotPlot.pdf",
-                                  "Xenium_RL_Extended_Marker_Comparison.csv"))
 args <- commandArgs(trailingOnly = TRUE)
-if (identical(args, "--dry-run")) {
-  ok <- compact_dry_run("Extended RL marker DotPlot (paths only)", input, outputs,
+if (anyDuplicated(args) || any(!args %in% c("--condensed", "--dry-run"))) {
+  stop("Use [--condensed] [--dry-run].")
+}
+condensed <- "--condensed" %in% args
+panel_name <- if (condensed) "Condensed" else "Extended"
+output_dir <- file.path(branch, if (condensed) "06e_condensed_marker_review" else "06e_extended_marker_review")
+outputs <- file.path(output_dir, paste0("Xenium_RL_", panel_name,
+                                      "_Marker_", c("DotPlot.pdf", "Comparison.csv")))
+if ("--dry-run" %in% args) {
+  ok <- compact_dry_run(paste(panel_name, "RL marker DotPlot (paths only)"), input, outputs,
                         checks = c(destination_clear = !any(file.exists(outputs))))
   quit(save = "no", status = if (ok) 0L else 1L)
 }
-if (length(args)) stop("Use --dry-run or no arguments.")
 if (!file.exists(input)) stop("Missing annotated RL RDS: ", input)
 if (any(file.exists(outputs))) stop("Existing review outputs are protected: ", output_dir)
 
@@ -31,6 +35,17 @@ markers <- list(
   "Bergmann glia" = c("SLC1A3", "MEGF10", "SOX2", "BCAN"),
   Purkinje = c("VSTM2L", "NTF3", "CDH11", "CRHR1", "KCNC1", "RPRM", "CALB1", "FOXP4", "DAB1")
 )
+if (condensed) {
+  markers <- list(
+    RL = c("CALCB", "TPBG", "RSPO3", "HEY1", "FREM1"),
+    UBC = c("EOMES", "CACNA2D1", "PTPRM", "TRPC3", "FAT2"),
+    Granule = c("SFRP1", "CXCR4", "INHBB", "CNTN2", "PRPH", "GABRA6", "SEMA3C"),
+    "Cell cycle" = c("TOP2A", "PCNA"),
+    "Bergmann glia" = c("SLC1A3", "BCAN"),
+    Purkinje = c("NTF3", "CDH11", "CALB1", "FOXP4")
+  )
+  stopifnot(length(unique(unlist(markers, use.names = FALSE))) == 25L)
+}
 families <- list(
   RL = c("RL VZ", "RL SVZ 1", "RL SVZ 2", "Cycling RL SVZ Progenitors"),
   UBC = c("Immature UBCs 1", "Immature UBCs 2", "Mature UBCs 1", "Mature UBCs 2", "Mature UBCs 3"),
@@ -49,6 +64,7 @@ if (!"Xenium" %in% names(obj@assays) ||
     !"data" %in% SeuratObject::Layers(obj[["Xenium"]])) stop("Normalized Xenium data are required.")
 missing <- setdiff(unlist(markers, use.names = FALSE), rownames(obj[["Xenium"]]))
 if (length(missing)) {
+  if (condensed) stop("Condensed marker genes missing from Xenium: ", paste(missing, collapse = ", "))
   message("Unassayed candidate genes omitted: ", paste(missing, collapse = ", "))
   markers <- lapply(markers, setdiff, y = missing)
 }
@@ -59,8 +75,8 @@ plot <- workflow_dotplot(
   obj, features = markers, assay = "Xenium", idents = rev(expected),
   cluster.idents = FALSE, cols = c("grey92", "#B91C1C")
 ) +
-  ggplot2::labs(title = "RL extended marker review",
-                subtitle = "eCN-excluded cohort | candidate markers grouped by program") +
+  ggplot2::labs(title = paste("RL", tolower(panel_name), "marker review"),
+                subtitle = "eCN-excluded cohort") +
   ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 55, hjust = 1))
 
 data <- plot$data
