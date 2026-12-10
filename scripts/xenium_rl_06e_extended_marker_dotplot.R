@@ -9,12 +9,13 @@ config <- load_pipeline_config()
 branch <- rl_analysis_root(here(config$project$outputs_dir), "without_ecn")
 input <- file.path(branch, "06_subclusters", "rds", "Xenium_RL_subclusters.rds")
 args <- commandArgs(trailingOnly = TRUE)
-if (anyDuplicated(args) || any(!args %in% c("--condensed", "--dry-run"))) {
-  stop("Use [--condensed] [--dry-run].")
+if (anyDuplicated(args) || any(!args %in% c("--condensed", "--broad-colors", "--dry-run"))) {
+  stop("Use [--condensed] [--broad-colors] [--dry-run].")
 }
 condensed <- "--condensed" %in% args
 panel_name <- if (condensed) "Condensed" else "Extended"
 output_dir <- file.path(branch, if (condensed) "06e_condensed_marker_review" else "06e_extended_marker_review")
+if ("--broad-colors" %in% args) output_dir <- paste0(output_dir, "_broad_colors")
 outputs <- file.path(output_dir, paste0("Xenium_RL_", panel_name,
                                       "_Marker_", c("DotPlot.pdf", "Comparison.csv")))
 if ("--dry-run" %in% args) {
@@ -77,7 +78,10 @@ plot <- workflow_dotplot(
 ) +
   ggplot2::labs(title = paste("RL", tolower(panel_name), "marker review"),
                 subtitle = "eCN-excluded cohort") +
-  ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 55, hjust = 1))
+  ggplot2::theme(
+    axis.text.x = ggplot2::element_text(angle = 55, hjust = 1),
+    strip.background = ggplot2::element_rect(fill = "white", colour = NA)
+  )
 
 strip_keys <- c(RL = "RL", UBC = "UBC", Granule = "Granule",
                 "Cell cycle" = "Cycling Cells", "Bergmann glia" = "Glia",
