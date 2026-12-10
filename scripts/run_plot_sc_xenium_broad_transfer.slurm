@@ -1,6 +1,7 @@
 #!/bin/bash
 # Plot-only report for the completed Xenium -> single-cell corrected-broad transfer.
 # Expected runtime: 20-90 min, low confidence (RDS I/O and sampled marker tests).
+# UMAP-only mode is expected to take 2-10 min, including query RDS I/O.
 
 #SBATCH --job-name=SC_XenBroadPlots
 #SBATCH --output=/home/acflint/R/Projects/XeniumFCProject/logs/%x_%j.out
@@ -25,9 +26,19 @@ export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
-Rscript --max-ppsize=500000 scripts/plot_sc_xenium_broad_transfer.R --dry-run
-if [[ "${SC_XENIUM_BROAD_PLOTS_OVERWRITE:-false}" == "true" ]]; then
-  Rscript --max-ppsize=500000 scripts/plot_sc_xenium_broad_transfer.R --overwrite
-else
-  Rscript --max-ppsize=500000 scripts/plot_sc_xenium_broad_transfer.R
+plot_options=()
+if [[ -n "${SC_XENIUM_BROAD_PLOTS_INPUT:-}" ]]; then
+  plot_options+=("--input=${SC_XENIUM_BROAD_PLOTS_INPUT}")
 fi
+if [[ -n "${SC_XENIUM_BROAD_PLOTS_OUT_DIR:-}" ]]; then
+  plot_options+=("--out-dir=${SC_XENIUM_BROAD_PLOTS_OUT_DIR}")
+fi
+if [[ "${SC_XENIUM_BROAD_PLOTS_UMAP_ONLY:-false}" == "true" ]]; then
+  plot_options+=(--umap-only)
+fi
+
+Rscript --max-ppsize=500000 scripts/plot_sc_xenium_broad_transfer.R "${plot_options[@]}" --dry-run
+if [[ "${SC_XENIUM_BROAD_PLOTS_OVERWRITE:-false}" == "true" ]]; then
+  plot_options+=(--overwrite)
+fi
+Rscript --max-ppsize=500000 scripts/plot_sc_xenium_broad_transfer.R "${plot_options[@]}"

@@ -3,14 +3,16 @@
 # the panel-matched single-cell query. The annotated input RDS is never altered.
 # Expected HPC runtime: 20-90 min (low confidence; RDS I/O and sampled marker
 # testing dominate). --dry-run checks paths only and does not load an RDS.
+# UMAP only: about 2-10 min on Cheaha, primarily for loading the query RDS.
 
 args <- commandArgs(trailingOnly = TRUE)
 usage <- paste(
   "Usage: Rscript --max-ppsize=500000 scripts/plot_sc_xenium_broad_transfer.R",
-  "       [--input=ANNOTATED.rds] [--out-dir=DIR] [--dry-run|--overwrite]",
+  "       [--input=ANNOTATED.rds] [--out-dir=DIR] [--umap-only] [--dry-run|--overwrite]",
   "",
   "Creates protected UMAP, broad-marker DotPlot, and sampled broad-label heatmap",
-  "in TIFF/PDF formats plus a top-marker CSV and plot manifest.", sep = "\n"
+  "in TIFF/PDF formats plus a top-marker CSV and plot manifest.",
+  "--umap-only exports just the transferred-label UMAP as TIFF and PDF.", sep = "\n"
 )
 if ("--help" %in% args) { cat(usage, "\n"); quit(save = "no") }
 arg_value <- function(name, default) {
@@ -23,9 +25,11 @@ arg_value <- function(name, default) {
 }
 input <- arg_value("--input", "outputs/references/zluo_fetal_sc/rds/02_xenium5k_xenium_broad_labels.rds")
 out_dir <- arg_value("--out-dir", "outputs/references/zluo_fetal_sc/plots")
+umap_only <- "--umap-only" %in% args
 dry_run <- "--dry-run" %in% args
 overwrite <- "--overwrite" %in% args
-valid <- args %in% c("--dry-run", "--overwrite") | startsWith(args, "--input=") | startsWith(args, "--out-dir=")
+valid <- args %in% c("--umap-only", "--dry-run", "--overwrite") |
+  startsWith(args, "--input=") | startsWith(args, "--out-dir=")
 if (any(!valid) || (dry_run && overwrite)) stop(usage)
 outputs <- file.path(out_dir, c(
   "ZluoSC_XeniumCorrectedBroad_UMAP.tif",
@@ -42,6 +46,7 @@ outputs <- file.path(out_dir, c(
   "ZluoSC_XeniumCorrectedBroad_Confidence_summary.csv",
   "ZluoSC_XeniumCorrectedBroad_plot_manifest.csv"
 ))
+if (umap_only) outputs <- outputs[1:2]
 cat("Input:", input, "\nPlot directory:", out_dir, "\n")
 if (!file.exists(input)) stop("Annotated single-cell input does not exist: ", input)
 if (dry_run) {
@@ -106,6 +111,13 @@ p_umap <- DimPlot(object, reduction = "umap", group.by = "xenium_predicted.id",
   guides(color = guide_legend(ncol = 3, byrow = TRUE, override.aes = list(size = 3, alpha = 1))) +
   theme(legend.position = "bottom")
 save_plot(p_umap, outputs[[1]], outputs[[2]], width = 12, height = 10)
+if (umap_only) {
+  sizes <- file.info(outputs)$size
+  if (anyNA(sizes) || any(sizes <= 0)) stop("The UMAP TIFF/PDF output set is incomplete.")
+  cat("Exported UMAP for", length(labels), "cells and", length(label_levels),
+      "transferred broad labels:\n", paste(outputs, collapse = "\n"), "\n")
+  quit(save = "no")
+}
 
 # DotPlot shares the project marker groups, expression scale, facet colors, and
 # TIFF/PDF conventions. Only genes present in this panel-matched query are used.
