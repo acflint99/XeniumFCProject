@@ -79,6 +79,17 @@ plot <- workflow_dotplot(
                 subtitle = "eCN-excluded cohort") +
   ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 55, hjust = 1))
 
+strip_keys <- c(RL = "RL", UBC = "UBC", Granule = "Granule",
+                "Cell cycle" = "Cycling Cells", "Bergmann glia" = "Glia",
+                Purkinje = "Purkinje")
+grDevices::pdf(file = NULL)
+colored_plot <- tryCatch(
+  workflow_dotplot_grob(
+    plot, strip_colors = setNames(unname(cluster_colors[strip_keys]), names(strip_keys))
+  ),
+  finally = grDevices::dev.off()
+)
+
 data <- plot$data
 family <- setNames(rep(names(families), lengths(families)), expected)
 counts <- table(labels)
@@ -107,7 +118,7 @@ dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 temporary <- c(tempfile(tmpdir = output_dir, fileext = ".pdf"),
                tempfile(tmpdir = output_dir, fileext = ".csv"))
 tryCatch({
-  ggplot2::ggsave(temporary[[1]], plot, device = grDevices::cairo_pdf,
+  ggplot2::ggsave(temporary[[1]], colored_plot, device = grDevices::cairo_pdf,
                   width = max(16, 4 + 0.36 * sum(lengths(markers))), height = 10)
   write.csv(comparison, temporary[[2]], row.names = FALSE)
   if (any(is.na(file.size(temporary)) | file.size(temporary) == 0)) stop("Incomplete review outputs.")
