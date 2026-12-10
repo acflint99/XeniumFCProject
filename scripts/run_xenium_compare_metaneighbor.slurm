@@ -45,6 +45,9 @@ case "${METANEIGHBOR_LEGACY_QUERY_LABELS:-}" in
   1|true|TRUE) options+=("--legacy-query-labels") ;;
   *) echo "METANEIGHBOR_LEGACY_QUERY_LABELS must be empty, 1, true, or TRUE." >&2; exit 2 ;;
 esac
+if [[ "${METANEIGHBOR_UBC_BY_BRANCH:-false}" == "true" ]]; then
+  options+=(--ubc-by-branch)
+fi
 echo "MetaNeighborUS: job=${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}; reference=${reference}; start=$(date -Is)"
 Rscript --max-ppsize=500000 scripts/xenium_compare_metaneighbor.R --list
 Rscript --max-ppsize=500000 scripts/xenium_compare_metaneighbor.R "${options[@]}" --dry-run

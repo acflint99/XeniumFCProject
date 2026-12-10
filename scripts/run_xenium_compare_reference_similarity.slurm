@@ -40,6 +40,9 @@ if [[ -n "${REFERENCE_SIMILARITY_OUT:-}" ]]; then
   driver_options+=("--out=${REFERENCE_SIMILARITY_OUT}")
 fi
 
+if [[ "${REFERENCE_SIMILARITY_UBC_BY_BRANCH:-false}" == "true" ]]; then
+  driver_options+=(--ubc-by-branch)
+fi
 echo "Reference similarity: job=${SLURM_JOB_ID:-manual}; start=$(date -Is)"
 echo "Panel: ${panel_json}; output: ${REFERENCE_SIMILARITY_OUT:-outputs/xenium/reference_similarity}"
 # Lightweight preflight: paths, dependencies and small original panel metadata only.

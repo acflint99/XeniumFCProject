@@ -3,7 +3,7 @@
 # Expected HPC runtime: 1–6 h, low confidence (original full-reference sizes unknown).
 # --dry-run checks paths only (<1 min); --inspect loads one object at a time.
 args <- commandArgs(trailingOnly = TRUE)
-flags <- c("--dry-run", "--list", "--inspect", "--science-plan", "--panel-inspect", "--legacy-query-labels", "--help")
+flags <- c("--dry-run", "--list", "--inspect", "--science-plan", "--panel-inspect", "--legacy-query-labels", "--ubc-by-branch", "--help")
 keys <- c("query", "out", "query-assay", "sample-column", "bootstrap", "seed",
           "aldinger", "sepp", "science", "aldinger-label", "sepp-label", "science-label",
           "aldinger-assay", "sepp-assay", "science-assay", "references",
@@ -33,6 +33,7 @@ if ("--help" %in% args) {
       "Sepp missing named annotations are excluded and audited; source files remain unchanged.\n",
       "Default bootstrap=100; uncertainty conditions on fixed reference profiles.\n",
       "--legacy-query-labels preserves saved standalone Endothelial/Pericytes query labels and marks outputs as legacy; it does not modify the object.\n",
+      "--ubc-by-branch compares VZ and residual UBCs separately and exports marker profiles.\n",
       "Use a NEW --out directory for each run; existing directories are protected.\n", sep = "")
   quit(save = "no")
 }
@@ -152,6 +153,8 @@ sample_col <- value("sample-column", "orig.ident")
 B <- suppressWarnings(as.numeric(value("bootstrap", "100")))
 seed <- suppressWarnings(as.numeric(value("seed", "42")))
 legacy_query_labels <- "--legacy-query-labels" %in% args
+ubc_by_branch <- "--ubc-by-branch" %in% args
+if (ubc_by_branch && legacy_query_labels) stop("Branch-specific UBC comparisons require current approved query labels.")
 if (length(B) != 1L || !is.finite(B) || B < 0 || B != floor(B) || B > 100000) stop("Invalid bootstrap count.")
 if (!is.finite(seed) || seed < 0 || seed > .Machine$integer.max || seed != floor(seed)) stop("Invalid seed.")
 map_inputs <- if (any(nzchar(feature_maps))) {
@@ -354,6 +357,7 @@ if (any(vapply(paths[setdiff(refs, if (science_h5) "science" else character())],
 if (file.exists(out)) stop("Output already exists. Review it and choose a new --out directory: ", out)
 set.seed(seed)
 started <- Sys.time()
+input_info <- file.info(inputs)
 if (science_h5) science_plan <- plan_science_original(paths[["science"]], science_block_rows)
 
 metadata <- function(obj, columns, dataset) {
@@ -464,6 +468,11 @@ if (!legacy_query_labels && !identical(as.character(md$corrected_broad_label), m
 }
 if (legacy_query_labels && !"Endothelial" %in% as.character(md$comb_subcluster)) stop("--legacy-query-labels requires the saved legacy Endothelial fine label; refusing an unnecessary legacy mode.")
 for (level in levels_q) reference_similarity_order(unique(as.character(md[[level]])), level, legacy_query_labels = legacy_query_labels)
+if (ubc_by_branch) {
+  source(here::here("scripts", "R", "ubc_reference_groups.R"))
+  md$ubc_branch <- ubc_reference_groups(md)
+  levels_q <- c("comb_subcluster", "ubc_branch")
+}
 query_data <- list()
 for (level in rev(levels_q)) {
   pairs <- unique(data.frame(sample = as.character(md[[sample_col]]), label = as.character(md[[level]])))
@@ -565,12 +574,41 @@ for (ref in refs) {
     qi <- lapply(ql, function(x) which(qd$pairs$label == x)); names(qi) <- ql
     qm <- vapply(qi, function(i) rowMeans(q[, i, drop = FALSE]), numeric(length(common)))
     # Remove genes constant across either dataset's label profiles; record every gene.
-    keep <- apply(qm, 1L, stats::sd) > 0 & apply(r, 1L, stats::sd) > 0
+    if (level == "ubc_branch") {
+      keep <- rownames(qm) %in% background_genes
+      # Export shared-panel expression for marker review before dropping constant genes.
+      requested <- c("EOMES", "OTX2", "RSPO3", "GRIA2", "TRPC3", "CBLN1", "RELN",
+                     "TRH", "PAX6", "ZIC2", "LGR4", "FAT2", "CALB1", "PCP2",
+                     "ITPR1", "CA8", "GAD1", "GAD2", "SLC1A3", "SOX9", "GFAP",
+                     "AQP4", "SLC1A2", "TNC", "FABP7", "GABRA6", "SLC17A7",
+                     "NEUROD1", "SLC17A6")
+      markers <- intersect(requested, common)
+      if (!length(markers)) stop("No UBC identity markers shared with ", ref)
+      write_table(data.frame(gene = requested, shared = requested %in% markers),
+                  paste0(ref, "_marker_coverage.csv"))
+      write_table(data.frame(gene = rep(markers, ncol(q)),
+                             sample = rep(qd$pairs$sample, each = length(markers)),
+                             query_label = rep(qd$pairs$label, each = length(markers)),
+                             cells = rep(qd$pairs$cells, each = length(markers)),
+                             log1p_cpm = as.vector(q[markers, , drop = FALSE])),
+                  paste0(ref, "_xenium_marker_profiles.csv"))
+      write_table(data.frame(gene = rep(markers, ncol(r)),
+                             reference_label = rep(rl, each = length(markers)),
+                             log1p_cpm = as.vector(r[markers, , drop = FALSE])),
+                  paste0(ref, "_reference_marker_profiles.csv"))
+    } else {
+      keep <- apply(qm, 1L, stats::sd) > 0 & apply(r, 1L, stats::sd) > 0
+    }
     if (sum(keep) < 3L) stop("Fewer than 3 variable shared genes for ", ref, " / ", level)
     stem <- paste(ref, level, sep = "_")
     write_table(data.frame(gene = common, variable_in_both = keep), paste0(stem, "_genes.csv"))
     q <- q[keep, , drop = FALSE]; qm <- qm[keep, , drop = FALSE]; r <- r[keep, , drop = FALSE]
     qb <- rowMeans(qm); rb <- rowMeans(r)
+    if (ubc_by_branch && level == "comb_subcluster") {
+      background_genes <- rownames(qm)
+      background <- qb
+    }
+    if (level == "ubc_branch") qb <- background[rownames(qm)]
     raw <- score(qm, r)
     fast_specific <- make_reference_spearman(r - rb)
     specific <- fast_specific(qm - qb)
@@ -624,13 +662,16 @@ for (ref in refs) {
     }
     plot_order <- write_reference_heatmaps(raw, specific, file.path(heatmap_dir, paste0(stem, "_heatmaps.pdf")),
                              paste(ref, level, if (legacy_query_labels) "[LEGACY QUERY LABELS]" else ""), display,
-                             query_level = level, legacy_query_labels = legacy_query_labels)
+                             query_level = if (level == "ubc_branch") NULL else level, legacy_query_labels = legacy_query_labels)
     write_table(data.frame(top_to_bottom = seq_along(plot_order), query_label = plot_order), paste0(stem, "_heatmap_row_order.csv"))
   }
   rm(rc); gc()
 }
+current_info <- file.info(inputs)
+if (ubc_by_branch && (!identical(current_info$size, input_info$size) ||
+                      !identical(current_info$mtime, input_info$mtime))) stop("An input changed during UBC analysis.")
 provenance <- data.frame(dataset = names(inputs), path = unname(inputs),
-                         size_bytes = file.info(inputs)$size, mtime = as.character(file.info(inputs)$mtime))
+                         size_bytes = current_info$size, mtime = as.character(current_info$mtime))
 write_table(provenance, "input_provenance.csv")
 if (!is.null(panel_map)) {
   write_table(panel_map, "original_panel_gene_ids.csv")
@@ -649,6 +690,7 @@ writeLines(c(paste("Started:", started), paste("Finished:", Sys.time()),
              "Query profiles: equally weighted log1p CPM sample-label count pseudobulks.",
              "References: pooled label count pseudobulks; cell weighted within reference label.",
              "Specificity: Spearman after subtracting per-gene mean across labels within each dataset.",
+             if (ubc_by_branch) "UBC diagnostic: splits two shared labels by recorded VZ/Residual branch. Specificity uses the unsplit fine-label background and variable genes; marker profiles are descriptive." else NULL,
              "Bootstrap: query samples within label; fixed reference and fixed background; 95% percentile intervals.",
              "Heatmaps: raw correlations use observed-range colors (blue may be positive); specificity uses symmetric zero-centered colors; legends show actual Spearman rho.",
              if (legacy_query_labels) "LEGACY QUERY LABEL MODE: saved standalone Endothelial and Pericytes labels are preserved as-is for this comparison; results are not under the current Vascular = Endothelial + Pericytes convention." else "CURRENT QUERY LABEL MODE: saved labels were validated against the approved fine-to-broad map.",
@@ -665,5 +707,8 @@ file.copy(resolve_config_path(config$manifests$samples, config), file.path(out, 
 file.copy(here::here("scripts", "R", "science_original_reference.R"), file.path(out, "science_reader_snapshot.R"))
 file.copy(here::here("scripts", "R", "reference_similarity_plots.R"), file.path(out, "plot_and_score_helpers_snapshot.R"))
 file.copy(here::here("scripts", "color_palette.R"), file.path(out, "color_palette_snapshot.R"))
+if (ubc_by_branch) {
+  file.copy(here::here("scripts", "R", "ubc_reference_groups.R"), file.path(out, "ubc_reference_groups_snapshot.R"))
+}
 writeLines("Complete; review best_matches tables alongside all_correlations and gene coverage.", file.path(out, "COMPLETED.txt"))
 message("Completed in ", round(as.numeric(difftime(Sys.time(), started, units = "mins")), 1), " minutes: ", out)

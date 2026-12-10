@@ -3,7 +3,7 @@
 # Expected HPC runtime: 0.5-4 h/reference, low confidence; no local full analysis.
 # --dry-run / --list: <1 minute, paths/dependencies only; no large RDS/HDF5 reads.
 args <- commandArgs(trailingOnly = TRUE)
-flags <- c("--dry-run", "--list", "--legacy-query-labels", "--help")
+flags <- c("--dry-run", "--list", "--legacy-query-labels", "--ubc-by-branch", "--help")
 keys <- c("reference", "query", "aldinger", "sepp", "science", "panel-json", "out", "seed", "feature-cells", "max-dense-gib", "science-block-rows")
 opt <- list()
 for (a in args) {
@@ -21,6 +21,7 @@ if ("--help" %in% args) {
       "Original labels: figure_clusters, cell_type, CellClass. Original approved age/tissue cohorts.\n",
       "All eligible named cells are considered; rank-constant cells are excluded only from MetaNeighbor scoring and audited. feature-cells=10000 caps feature-selection sampling only.\n",
       "--legacy-query-labels preserves saved legacy Endothelial/Pericytes query labels and marks every output as legacy; it does not modify the object.\n",
+      "--ubc-by-branch scores fine labels with VZ and residual UBCs separated.\n",
       "seed=42; max-dense-gib=32 bounds a single dense rank matrix, not total job memory.\n",
       "science-block-rows=512 controls Science HDF5 I/O block size only (1–1024); it does not change selected cells or scores.\n",
       "Uses official fast_version=TRUE, one_vs_best=FALSE, symmetric_output=FALSE.\n",
@@ -83,6 +84,8 @@ source(here::here("scripts","R","reference_similarity_plots.R"))
 source(here::here("scripts","R","corrected_broad_labels.R"))
 set.seed(seed); started <- Sys.time()
 legacy_query_labels <- "--legacy-query-labels" %in% args
+ubc_by_branch <- "--ubc-by-branch" %in% args
+if (ubc_by_branch && legacy_query_labels) stop("Branch-specific UBC comparisons require current approved query labels.")
 input_info <- file.info(inputs)
 expected_path <- resolve_config_path(config$inputs$xenium_panel_genes,config)
 panel <- mn_panel(panel_file,if(file.exists(expected_path)) readRDS(expected_path) else NULL)
@@ -94,6 +97,11 @@ if (anyDuplicated(manifest$sample_id) || !mn_text(manifest$sample_id) || !setequ
 if (!legacy_query_labels && !identical(as.character(qmd$corrected_broad_label),map_corrected_broad_labels(qmd$comb_subcluster,qmd$consensus_label))) stop("Query labels differ from approved fine-to-broad map. Use --legacy-query-labels only for the saved legacy Endothelial object.")
 if (legacy_query_labels && !"Endothelial" %in% as.character(qmd$comb_subcluster)) stop("--legacy-query-labels requires the saved legacy Endothelial fine label; refusing an unnecessary legacy mode.")
 for(level in levels_q) reference_similarity_order(unique(qmd[[level]]),level,legacy_query_labels=legacy_query_labels)
+if (ubc_by_branch) {
+  source(here::here("scripts", "R", "ubc_reference_groups.R"))
+  qmd$ubc_branch <- ubc_reference_groups(qmd)
+  levels_q <- "ubc_branch"
+}
 qx <- mn_extract_counts(obj,"Xenium",rownames(qmd),panel); qc <- qx$counts
 rm(obj); gc()
 if (!dir.create(out,recursive=TRUE)) stop("Cannot create protected output.")
@@ -125,7 +133,7 @@ if (ref == "science") {
   rm(obj,original,rx); gc()
 }
 if (!identical(colnames(qc),rownames(qmd)) || !identical(colnames(rc),rownames(rmd))) stop("Expression/metadata IDs differ.")
-if (!mn_text(rmd[[original_label]]) || any(grepl("|",rmd[[original_label]],fixed=TRUE)) || any(vapply(qmd[,levels_q],function(x) any(grepl("|",x,fixed=TRUE)),TRUE))) stop("Invalid published labels or reserved '|' delimiter in labels.")
+if (!mn_text(rmd[[original_label]]) || any(grepl("|",rmd[[original_label]],fixed=TRUE)) || any(vapply(qmd[,levels_q,drop=FALSE],function(x) any(grepl("|",x,fixed=TRUE)),TRUE))) stop("Invalid published labels or reserved '|' delimiter in labels.")
 flat_columns <- vapply(rmd,function(x) is.atomic(x) && is.null(dim(x)),TRUE)
 if(any(!flat_columns)) write(data.frame(field=names(rmd)[!flat_columns],reason="Non-scalar metadata; original object unchanged"),"reference_metadata_fields_not_exported.csv")
 shared <- intersect(rownames(qc),rownames(rc))
@@ -156,8 +164,7 @@ if (any(!q_keep) || any(!r_keep)) message("Excluding ",sum(!q_keep)," Xenium and
 qmd_full <- qmd; rmd_full <- rmd
 qc <- qc[,q_keep,drop=FALSE]; qmd <- qmd[q_keep,,drop=FALSE]
 rc <- rc[,r_keep,drop=FALSE]; rmd <- rmd[r_keep,,drop=FALSE]
-if (!setequal(unique(qmd_full$corrected_broad_label),unique(qmd$corrected_broad_label)) ||
-    !setequal(unique(qmd_full$comb_subcluster),unique(qmd$comb_subcluster)) ||
+if (!all(vapply(levels_q, function(level) setequal(qmd_full[[level]], qmd[[level]]), FALSE)) ||
     !setequal(unique(rmd_full[[original_label]]),unique(rmd[[original_label]]))) stop("A MetaNeighbor label lost every cell after rank-constant exclusion; inspect rank_constant_cell_audit.csv.")
 q_rank$comparison_cell_id <- NA_character_; q_rank$comparison_cell_id[q_keep] <- paste0("xenium_cell_",seq_len(sum(q_keep)))
 r_rank$comparison_cell_id <- NA_character_; r_rank$comparison_cell_id[r_keep] <- paste0(ref,"_cell_",seq_len(sum(r_keep)))
@@ -174,7 +181,7 @@ study <- c(rep("xenium",ncol(qc)),rep(ref,ncol(rc)))
 rl <- sort(unique(as.character(rmd[[original_label]])))
 if(length(rl)<2L) stop("Reference has fewer than two original named populations.")
 for(level in levels_q) {
-  ql <- reference_similarity_order(unique(qmd[[level]]),level,legacy_query_labels=legacy_query_labels)
+  ql <- if (ubc_by_branch) sort(unique(qmd[[level]])) else reference_similarity_order(unique(qmd[[level]]),level,legacy_query_labels=legacy_query_labels)
   if(length(ql)<2L) stop("Fewer than two query populations.")
   message("MetaNeighborUS fast cell-level comparison: ",ref," / ",level)
   result <- MetaNeighbor::MetaNeighborUS(var_genes=genes,dat=dat,study_id=study,
@@ -198,12 +205,14 @@ writeLines(c(paste("Reference:",ref,"original label:",original_label),paste("See
   "Official MetaNeighborUS fast_version=TRUE (published low-memory approximation), node_degree_normalization=TRUE, one_vs_best=FALSE, symmetric_output=FALSE.",
   "Raw-count within-cell ranks. Feature selection uses random cells only. Cells with constant values across selected HVGs cannot be ranked; they alone are excluded from AUROC scoring and recorded in rank_constant_cell_audit.csv.",
   if (legacy_query_labels) "LEGACY QUERY LABEL MODE: saved standalone Endothelial and Pericytes labels are preserved as-is for this comparison; results are not under the current Vascular = Endothelial + Pericytes convention." else "CURRENT QUERY LABEL MODE: the saved labels were validated against the approved fine-to-broad map.",
+  if (ubc_by_branch) "UBC diagnostic: splits two shared labels by recorded VZ/Residual branch; retains all other fine query classes as controls." else NULL,
   "Cross-dataset directional AUROCs and their arithmetic mean; chance discrimination=0.5. Ties in best matches are retained and counted.",
   "No resampling confidence intervals, accuracy claims, found threshold, cell relabeling, integration or source writes.",
   "No donor-held-out validation: same references contributed to annotation, so this is transcriptional consistency evidence.",
   "Broad reference labels support broad correspondence even when query labels are finer. Within-lineage validation is not implemented in this stage.",
   capture.output(sessionInfo())),file.path(out,"methods_and_session.txt"))
 snapshot_sources <- c("xenium_compare_metaneighbor.R","R/metaneighbor_original_io.R","R/metaneighbor_results.R","R/science_original_reference.R","R/reference_similarity_plots.R","R/corrected_broad_labels.R","color_palette.R")
+if (ubc_by_branch) snapshot_sources <- c(snapshot_sources, "R/ubc_reference_groups.R")
 for(f in snapshot_sources) if(!file.copy(here::here("scripts",f),file.path(out,paste0(gsub("/","_",f),".snapshot")))) stop("Could not snapshot analysis source: ", f)
 file.copy(attr(config,"config_path"),file.path(out,"config_snapshot.yml"))
 file.copy(inputs[["manifest"]],file.path(out,"sample_manifest_snapshot.csv"))
@@ -217,5 +226,5 @@ if(any(!file.exists(file.path(out,expected_outputs)))) stop("Required output set
 output_files <- list.files(out,full.names=TRUE,recursive=TRUE)
 if(any(!is.finite(file.info(output_files)$size)) || any(file.info(output_files)$size <= 0)) stop("Missing or empty analysis outputs.")
 write(data.frame(file=basename(output_files),size_bytes=file.info(output_files)$size),"output_manifest.csv")
-writeLines("Complete: two query levels against one original reference; inspect both AUROC directions and metadata audits.",file.path(out,"COMPLETED.txt"))
+writeLines("Complete: inspect both AUROC directions and the metadata audits.",file.path(out,"COMPLETED.txt"))
 message("Complete: ",out,"; elapsed minutes: ",round(as.numeric(difftime(Sys.time(),started,units="mins")),1))
