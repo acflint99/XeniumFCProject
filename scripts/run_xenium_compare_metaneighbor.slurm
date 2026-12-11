@@ -40,6 +40,9 @@ out_root="${METANEIGHBOR_OUT:-outputs/xenium/metaneighbor_original}"
 panel="${REFERENCE_PANEL_JSON:-data/FCXeniumProject/FB124_X_G/gene_panel.json}"
 science_block_rows="${METANEIGHBOR_SCIENCE_BLOCK_ROWS:-512}"
 options=("--reference=${reference}" "--out=${out_root}" "--panel-json=${panel}" "--science-block-rows=${science_block_rows}")
+if [[ -n "${METANEIGHBOR_QUERY:-}" ]]; then
+  options+=("--query=${METANEIGHBOR_QUERY}")
+fi
 case "${METANEIGHBOR_LEGACY_QUERY_LABELS:-}" in
   "") ;;
   1|true|TRUE) options+=("--legacy-query-labels") ;;
@@ -47,6 +50,9 @@ case "${METANEIGHBOR_LEGACY_QUERY_LABELS:-}" in
 esac
 if [[ "${METANEIGHBOR_UBC_BY_BRANCH:-false}" == "true" ]]; then
   options+=(--ubc-by-branch)
+fi
+if [[ "$reference" == "science" && -n "${SCIENCE_COUNT_EXTRACT:-}" ]]; then
+  options+=("--science-extract=${SCIENCE_COUNT_EXTRACT}")
 fi
 echo "MetaNeighborUS: job=${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}; reference=${reference}; start=$(date -Is)"
 Rscript --max-ppsize=500000 scripts/xenium_compare_metaneighbor.R --list

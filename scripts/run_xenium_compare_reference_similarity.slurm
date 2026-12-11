@@ -39,9 +39,15 @@ esac
 if [[ -n "${REFERENCE_SIMILARITY_OUT:-}" ]]; then
   driver_options+=("--out=${REFERENCE_SIMILARITY_OUT}")
 fi
+if [[ -n "${REFERENCE_SIMILARITY_QUERY:-}" ]]; then
+  driver_options+=("--query=${REFERENCE_SIMILARITY_QUERY}")
+fi
 
 if [[ "${REFERENCE_SIMILARITY_UBC_BY_BRANCH:-false}" == "true" ]]; then
   driver_options+=(--ubc-by-branch)
+fi
+if [[ -n "${SCIENCE_COUNT_EXTRACT:-}" ]]; then
+  driver_options+=("--science-extract=${SCIENCE_COUNT_EXTRACT}")
 fi
 echo "Reference similarity: job=${SLURM_JOB_ID:-manual}; start=$(date -Is)"
 echo "Panel: ${panel_json}; output: ${REFERENCE_SIMILARITY_OUT:-outputs/xenium/reference_similarity}"
