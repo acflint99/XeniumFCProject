@@ -21,10 +21,9 @@ export LC_ALL=C RENV_CONFIG_SANDBOX_ENABLED=FALSE RENV_CONFIG_NAMESPACES_CHECK=F
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 
 driver=scripts/xenium_vz_rl_refresh_merge_labels.R
-args=()
-if [[ -n "${XENIUM_FAST_VZ_REVISION:-}" ]]; then
-  args+=("--vz-revision=$XENIUM_FAST_VZ_REVISION")
-fi
+# Keep one argument present: the login-node Bash treats an empty array as
+# unbound under set -u, even with the quoted [@] expansion.
+args=("--vz-revision=${XENIUM_FAST_VZ_REVISION:-cluster20_glial_progenitors_20261210_retry2}")
 if [[ -n "${XENIUM_FAST_OUTPUT:-}" ]]; then
   args+=("--output=$XENIUM_FAST_OUTPUT")
 fi
