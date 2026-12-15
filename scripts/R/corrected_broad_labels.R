@@ -12,7 +12,7 @@ corrected_broad_from_subcluster <- c(
   "GABA Progenitors" = "GABA", "GABA Interneurons" = "GABA",
   "GABA Progenitors 1" = "GABA", "GABA Progenitors 2" = "GABA",
   "Golgi Cells" = "GABA", "MLIs" = "GABA", "iCN" = "GABA",
-  "RG Progenitors" = "Glia", "Cycling Glia" = "Glia",
+  "Glial Progenitors" = "Glia", "RG Progenitors" = "Glia", "Cycling Glia" = "Glia",
   "Radial Glia" = "Glia", "Cycling Radial Glia" = "Glia",
   "Bergmann Glia" = "Glia", "Astroglia" = "Glia", "Ependymal Cells" = "Glia",
   "Bergmann Glia" = "Glia", "BG Progenitors" = "Glia",

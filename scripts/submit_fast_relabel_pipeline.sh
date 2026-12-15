@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Switch the still-pending December 11 full rebuild to the validated label-only
 # refresh. Run from the Cheaha project root. No analysis output is overwritten.
-# --plan is read-only; --submit holds the old merge, queues replacements, then
-# cancels only the seven named superseded jobs after all replacements are queued.
+# --plan is read-only. --submit handles a pending old merge; --switch-running
+# handles a running one. Both queue replacements before canceling old jobs.
 set -euo pipefail
 
 cd /home/acflint/R/Projects/XeniumFCProject
 
 mode="${1:---plan}"
-if [[ "$#" -gt 1 || ( "$mode" != "--plan" && "$mode" != "--submit" ) ]]; then
-  echo "Usage: bash scripts/submit_fast_relabel_pipeline.sh [--plan|--submit]" >&2
+if [[ "$#" -gt 1 || ( "$mode" != "--plan" && "$mode" != "--submit" && "$mode" != "--switch-running" ) ]]; then
+  echo "Usage: bash scripts/submit_fast_relabel_pipeline.sh [--plan|--submit|--switch-running]" >&2
   exit 2
 fi
 
@@ -42,7 +42,12 @@ done
 
 # Refuse to switch after an old job begins. Array jobs may be printed as a
 # compressed row or as individual tasks; every reported state must be PENDING.
-for job in "${old_jobs[@]}"; do
+old_merge_state=$(squeue -h -j "${old_jobs[0]}" -o '%T')
+case "$mode:$old_merge_state" in
+  --plan:PENDING|--plan:RUNNING|--submit:PENDING|--switch-running:RUNNING) ;;
+  *) echo "Old merge ${old_jobs[0]} is '$old_merge_state'; mode $mode cannot switch it." >&2; exit 1 ;;
+esac
+for job in "${old_jobs[@]:1}"; do
   states=$(squeue -h -j "$job" -o '%T')
   if [[ -z "$states" || -n "$(printf '%s\n' "$states" | grep -v '^PENDING$' || true)" ]]; then
     echo "Old job $job is missing or no longer entirely PENDING; no switch made." >&2
@@ -58,26 +63,35 @@ for job in "$vz_job" "$science_job"; do
 done
 
 echo "VZ relabel: $vz_job; Science extract: $science_job"
+echo "Old merge ${old_jobs[0]}: $old_merge_state"
 echo "New label-only merge: $root (estimated 30–90 min, 4-hour limit)"
 echo "New similarity: $similarity_out; MetaNeighbor: $mn_out; report: $mn_report"
 echo "New scRNA transfer: $sc_transfer; uses refreshed processed object $processed"
 echo "Superseded pending jobs: ${old_jobs[*]}"
 if [[ "$mode" == "--plan" ]]; then
-  echo "Plan only. Run with --submit to queue replacements and cancel the old pending chain."
+  if [[ "$old_merge_state" == "PENDING" ]]; then
+    echo "Plan only. Run with --submit to switch the pending chain."
+  else
+    echo "Plan only. Run with --switch-running to replace the running full merge."
+  fi
   exit 0
 fi
 
-# Hold the old merge before submitting. If submission fails, remove only new
-# jobs and release the old merge so the original dependency chain remains usable.
-scontrol hold "${old_jobs[0]}"
+# Hold whichever merge is pending. A replacement for a running merge is also
+# submitted held, so it cannot compete for quota before the old job is canceled.
+held_old=0
+if [[ "$mode" == "--submit" ]]; then
+  scontrol hold "${old_jobs[0]}"
+  held_old=1
+fi
 new_jobs=()
 cancel_started=0
 recover() {
   status=$?
   if [[ "$status" -ne 0 && "$cancel_started" -eq 0 ]]; then
     if [[ "${#new_jobs[@]}" -gt 0 ]]; then scancel "${new_jobs[@]}" || true; fi
-    scontrol release "${old_jobs[0]}" || true
-    echo "Replacement submission failed; new jobs canceled and original merge released." >&2
+    if [[ "$held_old" -eq 1 ]]; then scontrol release "${old_jobs[0]}" || true; fi
+    echo "Replacement submission failed; new jobs canceled and original chain remains active." >&2
   fi
 }
 trap recover EXIT
@@ -92,7 +106,9 @@ submit() {
   printf -v "$result_var" '%s' "$id"
 }
 
-submit fast_job --dependency="afterok:$vz_job" scripts/run_xenium_vz_rl_refresh_merge_labels.slurm
+fast_hold=()
+if [[ "$mode" == "--switch-running" ]]; then fast_hold=(--hold); fi
+submit fast_job "${fast_hold[@]}" --dependency="afterok:$vz_job" scripts/run_xenium_vz_rl_refresh_merge_labels.slurm
 submit similarity_job --dependency="afterok:$fast_job,afterok:$science_job" \
   --export="ALL,REFERENCE_SIMILARITY_QUERY=$query,REFERENCE_SIMILARITY_OUT=$similarity_out,SCIENCE_COUNT_EXTRACT=$science_cache" \
   scripts/run_xenium_compare_reference_similarity.slurm
@@ -112,6 +128,12 @@ submit transfer_job --dependency="afterok:$fast_job" \
 # All replacements now exist. Cancel dependents first, with the held merge last.
 cancel_started=1
 scancel "${old_jobs[@]:1}" "${old_jobs[0]}"
+if [[ "$mode" == "--switch-running" ]]; then
+  if ! scontrol release "$fast_job"; then
+    echo "Old chain canceled but fast merge $fast_job is still held; release it with: scontrol release $fast_job" >&2
+    exit 1
+  fi
+fi
 trap - EXIT
 echo "Switched to fast jobs: merge=$fast_job similarity=$similarity_job MetaNeighbor=$mn_as_job,$mn_sc_job report=$report_job scRNA_transfer=$transfer_job"
 echo "Check: squeue -j $(IFS=,; echo "${new_jobs[*]}") -o '%i|%j|%T|%R|%E'"

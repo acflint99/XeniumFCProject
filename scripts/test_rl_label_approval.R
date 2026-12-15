@@ -77,7 +77,8 @@ dir.create(file.path(fixture, "scripts", "R"), recursive = TRUE)
 dir.create(file.path(fixture, "config"))
 file.create(file.path(fixture, ".here"))
 for (name in c("config.R", "consensus_labels.R", "subcluster_review_markers.R",
-               "dotplot_helpers.R", "xenium_replicate_marker_evidence.R", "rl_label_approval.R")) {
+               "dotplot_helpers.R", "xenium_replicate_marker_evidence.R", "rl_label_approval.R",
+               "rl_umap_settings.R", "rl_analysis_variant.R")) {
   stopifnot(file.copy(file.path(scripts_dir, "R", name), file.path(fixture, "scripts", "R", name)))
 }
 driver <- "xenium_rl_06_annotate_subclusters.R"
@@ -135,6 +136,8 @@ run_inspection <- function(mode, success) {
 }
 run_inspection("--review-only", TRUE)
 run_inspection("--apply-reviewed-labels", TRUE)
+run_inspection(c("--apply-reviewed-labels", "--label-revision=test_revision"), TRUE)
+stopifnot(!dir.exists(file.path(dirname(table_dir), "revisions")))
 approval_fixture$approved[1] <- FALSE
 write.csv(approval_fixture, approval_destination, row.names = FALSE)
 run_inspection("--apply-reviewed-labels", FALSE)

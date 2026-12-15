@@ -37,6 +37,13 @@ subcluster_resolution_label <- format(
 )
 cluster_column <- paste0("Xenium_snn_res.", subcluster_resolution_label)
 args <- args[!grepl("^--resolution=", args)]
+revision_args <- args[grepl("^--label-revision=", args)]
+if (length(revision_args) > 1L) stop("Specify --label-revision only once.")
+label_revision <- sub("^--label-revision=", "", revision_args)
+if (length(label_revision) && !grepl("^[a-z0-9][a-z0-9_-]*$", label_revision)) {
+  stop("--label-revision must contain only lowercase letters, digits, _ or -.")
+}
+args <- args[!grepl("^--label-revision=", args)]
 valid_options <- c(
   "--review-only", "--apply-reviewed-labels", "--plots-only", "--sync-umap",
   "--dry-run", "--overwrite"
@@ -50,11 +57,14 @@ if (any(!args %in% recognized_args)) {
   stop(
     "Usage: Rscript scripts/xenium_rl_06_annotate_subclusters.R ",
     "(--review-only|--apply-reviewed-labels|--plots-only|--sync-umap) ",
-    "[--resolution=0.3|0.5|0.8] [--dry-run|--overwrite]"
+    "[--resolution=0.3|0.5|0.8] [--label-revision=ID] [--dry-run|--overwrite]"
   )
 }
 review_only <- "--review-only" %in% args
 apply_reviewed_labels <- "--apply-reviewed-labels" %in% args
+if (length(label_revision) && !apply_reviewed_labels) {
+  stop("--label-revision is only available when applying reviewed labels.")
+}
 plots_only <- "--plots-only" %in% args
 sync_umap <- "--sync-umap" %in% args
 dry_run <- "--dry-run" %in% args
@@ -178,6 +188,16 @@ review_outputs <- c(
   review_focused_marker_availability_path,
   review_focused_dotplot_tiff_path, review_focused_dotplot_pdf_path
 )
+if (length(label_revision)) {
+  # Keep review evidence bound to the original source and redirect only application outputs.
+  revision_root <- file.path(branch_root, "06_subclusters", "revisions", label_revision)
+  plot_path <- file.path(revision_root, "plots")
+  table_path <- file.path(revision_root, "tables")
+  rds_dir <- file.path(revision_root, "rds")
+  output_path <- file.path(rds_dir, basename(output_path))
+  label_manifest_path <- file.path(table_path, basename(label_manifest_path))
+  message("RL label revision output: ", revision_root)
+}
 expected_outputs <- c(
   output_path,
   label_manifest_path,

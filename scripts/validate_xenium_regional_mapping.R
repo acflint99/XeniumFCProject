@@ -53,9 +53,9 @@ for (branch in branches) {
     approved <- c(
       "Patterning Purkinjes", "Bergmann Glia", "Radial Glia", "GABA Progenitors",
       "Early-born Purkinjes", "Astroglia", "Maturing Purkinjes", "Cycling Progenitors",
-      "iCN", "Golgi Cells", "Late-born Purkinjes 1", "Immature Purkinjes",
+      "iCN", "Golgi Cells", "Late-born Purkinjes 1", "Immature Neurons",
       "Cycling Progenitors", "MLIs", "Pre-OPCs", "Late-born Purkinjes 2", "VZPs",
-      "RL VZ", "OPCs", "Ependymal Cells", "Immature UBCs", "Cycling Progenitors",
+      "RL VZ", "OPCs", "Ependymal Cells", "Glial Progenitors", "Cycling Progenitors",
       "Mature UBCs", "Cycling VZPs", "Cycling Purkinjes",
       "Unresolved", "Unresolved", "Unresolved", "Unresolved"
     )

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Recover the December 11 fast chain after launcher job 41740632 failed before
-# entering R. Run from the Cheaha project root; --plan is read-only.
+# Recover the December 11 fast chain after job 41740819 rejected a valid RL
+# cluster with a pre-existing Mature GCs label. --plan is read-only.
 set -euo pipefail
 cd /home/acflint/R/Projects/XeniumFCProject
 
@@ -11,8 +11,8 @@ if [[ "$#" -gt 1 || ( "$mode" != "--plan" && "$mode" != "--submit" ) ]]; then
 fi
 
 science_job=41740346
-failed_job=41740632
-blocked_jobs=(41740633 41740634 41740635 41740636 41740637)
+failed_job=41740819
+blocked_jobs=(41740820 41740821 41740822 41740823 41740824)
 root=outputs/xenium/vz_rl/nonspatial/relabel_20261210_metadata_only
 query="$root/03_merged/rds/Xenium_VZRL_merged.rds"
 processed="$root/04_processed/rds/Xenium_VZRL_processed.rds"

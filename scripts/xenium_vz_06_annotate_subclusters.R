@@ -31,6 +31,13 @@ subcluster_resolution_label <- format(
 )
 cluster_column <- paste0("Xenium_snn_res.", subcluster_resolution_label)
 args <- args[!grepl("^--resolution=", args)]
+revision_args <- args[grepl("^--label-revision=", args)]
+if (length(revision_args) > 1L) stop("Specify --label-revision only once.")
+label_revision <- sub("^--label-revision=", "", revision_args)
+if (length(label_revision) && !grepl("^[a-z0-9][a-z0-9_-]*$", label_revision)) {
+  stop("--label-revision must contain only lowercase letters, digits, _ or -.")
+}
+args <- args[!grepl("^--label-revision=", args)]
 valid_options <- c(
   "--review-only", "--qc-only", "--apply-reviewed-labels", "--plots-only", "--umaps-only",
   "--dry-run", "--overwrite"
@@ -41,12 +48,15 @@ if (any(!args %in% valid_options)) {
   stop(
     "Usage: Rscript scripts/xenium_vz_06_annotate_subclusters.R ",
     "(--review-only|--qc-only|--apply-reviewed-labels|--plots-only|--umaps-only) ",
-    "[--resolution=0.5|0.8|1.0] [--dry-run|--overwrite]"
+    "[--resolution=0.5|0.8|1.0] [--label-revision=ID] [--dry-run|--overwrite]"
   )
 }
 review_only <- "--review-only" %in% args
 qc_only <- "--qc-only" %in% args
 apply_reviewed_labels <- "--apply-reviewed-labels" %in% args
+if (length(label_revision) && !apply_reviewed_labels) {
+  stop("--label-revision is only available when applying reviewed labels.")
+}
 plots_only <- "--plots-only" %in% args
 umaps_only <- "--umaps-only" %in% args
 dry_run <- "--dry-run" %in% args
@@ -172,6 +182,16 @@ review_raw_qc_violin_path <- file.path(
   )
 )
 review_qc_outputs <- c(review_raw_qc_summary_path, review_raw_qc_violin_path)
+if (length(label_revision)) {
+  # Keep the reviewed source and evidence paths while isolating application outputs.
+  revision_root <- file.path(output_root, "xenium", "vz", "06_subclusters", "revisions", label_revision)
+  plot_path <- file.path(revision_root, "plots")
+  table_path <- file.path(revision_root, "tables")
+  rds_dir <- file.path(revision_root, "rds")
+  output_path <- file.path(rds_dir, basename(output_path))
+  label_manifest_path <- file.path(table_path, basename(label_manifest_path))
+  message("VZ label revision output: ", revision_root)
+}
 expected_outputs <- c(
   output_path,
   label_manifest_path,
@@ -917,7 +937,7 @@ reviewed_label_maps <- list(
     "8" = "iCN",
     "9" = "Golgi Cells",
     "10" = "Late-born Purkinjes 1",
-    "11" = "Immature Purkinjes",
+    "11" = "Immature Neurons", # Purkinje affiliation remains unresolved.
     "12" = "Cycling Progenitors",
     "13" = "MLIs",
     "14" = "Pre-OPCs",
@@ -926,7 +946,8 @@ reviewed_label_maps <- list(
     "17" = "RL VZ",
     "18" = "OPCs",
     "19" = "Ependymal Cells",
-    "20" = "Immature UBCs",
+    # Approved 2026-12-10 after reference and per-cell marker review.
+    "20" = "Glial Progenitors",
     "21" = "Cycling Progenitors",
     "22" = "Mature UBCs",
     "23" = "Cycling VZPs",

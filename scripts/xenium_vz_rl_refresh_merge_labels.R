@@ -31,8 +31,11 @@ reviewed_ids <- function(rule, original_map, revised_map, revised_rds, sample_id
     stop("Invalid reviewed ", rule$branch, " cell metadata.")
   }
   hits <- which(as.character(md[[rule$raw_column]]) == rule$cluster)
-  if (length(hits) != rule$cells ||
-      !identical(hits, which(as.character(md[[column]]) == rule$new))) {
+  # Other clusters may already carry the approved new label (RL cluster 11 is
+  # also Mature GCs). Check the reviewed cluster's cells, not every cell with
+  # that label across the branch.
+  if (length(hits) != rule$cells || anyNA(md[[column]][hits]) ||
+      any(as.character(md[[column]][hits]) != rule$new)) {
     stop("Unexpected reviewed cells for ", rule$branch)
   }
   rownames(md)[hits]
