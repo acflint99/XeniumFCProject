@@ -1,13 +1,16 @@
 # Project Instructions
 
-## Shell-tool preference
+## Efficient work
 
-- Do not use or recommend `rg`/ripgrep. Use portable tools such as `grep`, `find`, `sed`, and `awk` instead, including in commands intended for Cheaha.
+- Answer workflow and rules questions from available context; inspect files only when current contents matter. For focused changes, read only relevant files and reuse findings unless they change.
+- Keep searches, tool output, and progress updates concise. Batch related remote checks where practical. Run required validation after the final edit; repeat a check only if a later edit affects it or it fails.
+- Use Cheaha only for tasks needing remote inputs, resource history, validation, or an authorized upload. Do not use sub-agents for routine questions, reviews, or focused edits.
+- Use portable tools such as `grep`, `find`, `sed`, and `awk`; do not use or recommend `rg`/ripgrep, including on Cheaha.
 
 ## Project scope
 
 - Treat `README.md` as the primary guide to workflow order, expected inputs, and expected outputs, while verifying its claims against the current script before making a change.
-- Work on current scripts by default. Treat `OLD/` as read-only historical reference unless the user explicitly requests work there.
+- Work on current scripts; leave `OLD/` read-only unless the user explicitly requests work there.
 - Giotto and SpaTrack are outside the current work scope unless the user explicitly brings them back into scope.
 - Prefer focused changes that preserve the established pipeline structure and stable output names.
 
@@ -30,7 +33,6 @@
 - Use `--list` and/or `--dry-run` before expensive or multi-sample stages when the script supports them.
 - Never overwrite, delete, or replace existing RDS files, plots, manifests, or analysis outputs without explicit user authorization. Prefer the script's protected `--overwrite` mechanism after review.
 - Do not add raw Xenium data, large RDS objects, generated outputs, or Slurm logs to Git unless the user explicitly requests it and confirms the repository policy.
-- Do not modify files under `OLD/` as part of cleanup or refactoring unless explicitly requested.
 
 ## R and reproducibility conventions
 
@@ -43,34 +45,16 @@
 
 ## Runtime estimates
 
-- Whenever recommending, creating, editing, reviewing, or asking the user to run R code, an R script, or a Slurm job, always provide an estimated wall-clock runtime.
-- Give a realistic range and state the basis for the estimate, such as prior `sacct` history, sample or cell count, array size and concurrency, or static code inspection.
-- For Slurm arrays, report both the expected runtime per task and the approximate total wall-clock runtime at the configured concurrency. Exclude queue wait unless it is explicitly estimated.
-- Distinguish the expected runtime from the requested Slurm time limit.
-- If there is insufficient evidence, label the estimate as low-confidence and state what measurement would improve it.
+- When recommending, creating, editing, reviewing, or asking the user to run R code, an R script, or a Slurm job, give a wall-clock range and its basis. A single line suffices for lightweight checks such as syntax parsing or configuration validation.
+- For analyses and jobs, use available `sacct` history, sample or cell count, array size and concurrency, or code inspection. For Slurm arrays, give per-task and approximate total runtime at configured concurrency; exclude queue wait unless estimated and distinguish expected runtime from the requested time limit. Mark weak estimates low-confidence and say what measurement would improve them.
 
 ## Validation requirements
 
-- After editing R code, parse every changed R script before handoff. A syntax parse is expected to take under 10 seconds per script and does not establish scientific correctness.
-- Run the most relevant supported `--dry-run` after syntax checks. State whether it only inspects paths or loads large RDS objects, and provide an estimated runtime before recommending or running it.
-- After changing configuration or manifests, run `Rscript validate_config.R`; use `--check-files` on the HPC when referenced project inputs are available. The structural check is expected to take under 1 minute; full file checking is filesystem-dependent and must be estimated separately.
-- Validate changed Slurm launchers with `bash -n`, expected to take under 5 seconds per file, and inspect every `#SBATCH` directive and invoked R command.
-- Use stage-specific validation scripts or output manifests after completed jobs. Do not run a full expensive analysis merely as a test without explicit authorization.
-- Treat local checks as lightweight validation. Run memory-intensive Seurat/Xenium stages on the HPC unless the user explicitly requests and authorizes a local run.
+- Validate changed R code, configuration, manifests, and Slurm launchers before handoff; use stage-specific checks after jobs. For these tasks, read `VALIDATION_RULES.md` for required checks, runtime expectations, and execution limits.
 
 ## Slurm conventions
 
-- Start every R process in current Slurm launchers and shell submission helpers with `Rscript --max-ppsize=500000` (or the equivalent option for a direct `R` invocation), including `--list`, `--dry-run`, and inline `-e` calls. This is a runtime safeguard against pointer-protection stack overflow, not an analysis parameter. Keep the option exactly once per invocation; preserve other startup flags. Apply this rule to new/edited launchers and verify with `python3 update_r_launchers_stack_limit.py --check` from scripts/. Leave historical directories untouched.
-
-- Always use the literal HPC username `acflint` in commands, paths, and examples. Do not use `$USER` or substitute another local username.
-- Treat `config/cheaha_slurm_partitions.csv` as a dated partition-policy reference and verify it against current Cheaha information before major resource changes. For CPU batch jobs, prefer `express` for requested limits at or below 2 hours, `short` for limits over 2 and at or below 12 hours, `medium` for limits over 12 and at or below 50 hours, and `long` only above 50 hours. Use `interactive` only for interactive sessions; use GPU, large-memory, or hardware-specific partitions only when the workload requires them.
-- Higher `priority_tier` values in the dated partition table indicate higher scheduling priority, but fair-share, node features, memory availability, and per-researcher node caps can still control actual start time. Do not shorten a scientifically justified time limit merely to reach a higher-priority partition.
-- Verify array bounds, task-to-sample mapping, and concurrency limits against the active manifest or the R driver's `--list` output before submission.
-- Review requested memory and time against `slurm_resource_history.psv` and any relevant `sacct` evidence. Exclude Giotto and SpaTrack jobs from this review while they remain out of scope.
-- Keep the requested time limit safely above the expected runtime while avoiding unsupported guesses. Explain the evidence and confidence behind resource recommendations.
-- Preserve the established project working directory, module setup, `renv` activation strategy, and job/array identifiers in log filenames unless there is a documented reason to change them.
-- Never add package installation or `renv::restore()` to the body of a production Slurm job.
-- After important jobs complete, suggest collecting `JobID`, `Elapsed`, `State`, `MaxRSS`, `ReqMem`, `AllocCPUS`, and `ExitCode` with `sacct` so future requests can be refined.
+- For Slurm launchers, submissions, resources, or job reviews, read `SLURM_RULES.md` before changing files or giving advice.
 
 ## Code Review Rules
 
@@ -81,9 +65,7 @@
 
 ## Git and renv follow-up
 
-- Remind the user to make a Git checkpoint after every completed logical change, including small fixes to scripts, configuration, launchers, or documentation; do not wait for major changes or a large backlog.
-- During longer work, suggest a checkpoint when a coherent, validated unit is complete and before moving to an unrelated change. Avoid repeating the reminder when nothing new is ready to commit.
+- Remind the user to make a Git checkpoint after each completed logical change, including small fixes. During longer work, suggest one before moving to an unrelated change; do not repeat the reminder until another validated unit is ready.
 - At each checkpoint, inspect `git status` and `git diff` when a checkout is available, run relevant lightweight validation, and provide copy-paste commands with explicit file paths and a focused commit message. If only the Cheaha checkout has Git, clearly identify the commands as commands for the user to run there. Keep backups, generated outputs, and unrelated files out of staging.
-- After major changes involving R packages, package versions, or the R environment, always suggest checking `renv::status()` and updating `renv.lock` with `renv::snapshot()` when appropriate.
-- Do not recommend an `renv::snapshot()` solely because analysis code changed when the package environment did not change.
+- After major package or R-environment changes, suggest `renv::status()` and `renv::snapshot()` when appropriate; do not suggest a snapshot solely for analysis-code changes.
 - Clearly distinguish suggested follow-up commands from actions already performed. Never create a Git commit, push changes, or update `renv.lock` without the user's authorization.
