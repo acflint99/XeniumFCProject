@@ -27,7 +27,7 @@ cluster_sets <- list(
     "VZPs", "Cycling VZPs", "GABA Progenitors", "Golgi Cells", "MLIs", "iCN"
   ),
   "Purkinje_Lineage" = c(
-    "VZPs", "Cycling VZPs", "Early-born Purkinjes", "Immature Purkinjes",
+    "VZPs", "Cycling VZPs", "Early-born Purkinjes",
     "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes"
   ),
   "Glial_Lineage" = c(

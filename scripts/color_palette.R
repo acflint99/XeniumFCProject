@@ -247,23 +247,24 @@ vz_markers <- list(
 vz_subcluster_order <- c(
   # Resolution-1 VZ taxonomy: developmental display order.
   "VZPs", "Cycling VZPs", "Cycling Progenitors",
-  "Patterning Purkinjes", "Immature Purkinjes", "Early-born Purkinjes",
+  "Patterning Purkinjes", "Early-born Purkinjes",
   "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes",
   "Cycling Purkinjes",
   "GABA Progenitors", "Golgi Cells", "MLIs", "iCN",
-  "Radial Glia", "Bergmann Glia", "Astroglia", "Ependymal Cells",
+  "Glial Progenitors", "Radial Glia", "Bergmann Glia", "Astroglia", "Ependymal Cells",
   "Pre-OPCs", "OPCs", "RL VZ", "Immature UBCs", "Mature UBCs",
-  "Unresolved",
+  "Immature Neurons", "Unresolved",
   # Legacy resolution-0.8 taxonomy retained for compatibility with prior runs.
   "Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs",
   "GABA Interneurons",
   "RG Progenitors", "Cycling Glia", "Astrocytes/Ependyma",
-  "Differentiating GCs", "eCN"
+  "Differentiating GCs", "eCN", "Immature Purkinjes"
 )
 
-# Unresolved cells remain visible in global/Other plots without a forced lineage.
+# Cells with unresolved lineage remain visible in global and Other plots.
 vz_other_subclusters <- c(
-  "RL VZ", "Differentiating GCs", "eCN", "Immature UBCs", "Mature UBCs", "Unresolved"
+  "RL VZ", "Differentiating GCs", "eCN", "Immature UBCs", "Mature UBCs",
+  "Immature Neurons", "Immature Purkinjes", "Unresolved"
 )
 vz_lineage_subclusters <- setdiff(vz_subcluster_order, vz_other_subclusters)
 vz_dotplot_lineage_subclusters <- vz_lineage_subclusters
@@ -292,7 +293,8 @@ vz_other_markers <- list(
   "RL VZ" = c("CALCB", "OTX2", "RSPO3"),
   "Granule" = c("ATOH1", "SFRP1", "CXCR4"),
   "UBC" = c("CBLN1", "RELN", "TRH"),
-  "eCN" = c("MEIS2", "SLC17A6")
+  "eCN" = c("MEIS2", "SLC17A6"),
+  "Immature Neurons" = c("NREP", "DCX", "STMN1")
 )
 vz_all_compact_markers <- c(vz_compact_lineage_markers, vz_other_markers)
 
@@ -301,18 +303,19 @@ vz_all_compact_markers <- c(vz_compact_lineage_markers, vz_other_markers)
 vz_dotplot_group_identities <- list(
   "VZ" = c("VZPs", "Cycling VZPs", "Cycling Progenitors"),
   "Purkinje" = c(
-    "Patterning Purkinjes", "Early-born Purkinjes", "Immature Purkinjes",
+    "Patterning Purkinjes", "Early-born Purkinjes",
     "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes",
     "Cycling Purkinjes"
   ),
   "GABA" = c("GABA Progenitors", "Golgi Cells", "MLIs", "GABA Interneurons", "iCN"),
   "Glia" = c(
-    "RG Progenitors", "Cycling Glia", "Bergmann Glia", "Astrocytes/Ependyma",
+    "Glial Progenitors", "RG Progenitors", "Cycling Glia", "Bergmann Glia", "Astrocytes/Ependyma",
     "Radial Glia", "Cycling Radial Glia", "Bergmann Glia", "Astroglia",
     "Ependymal Cells"
   ),
   "OPCs" = c("Pre-OPCs", "OPCs"), "RL VZ" = "RL VZ",
-  "Granule" = "Differentiating GCs", "UBC" = "Mature UBCs", "eCN" = "eCN"
+  "Granule" = "Differentiating GCs", "UBC" = "Mature UBCs", "eCN" = "eCN",
+  "Immature Neurons" = "Immature Neurons"
 )
 active_vz_dotplot_markers <- function(identities, scope = c("all", "lineage", "other")) {
   scope <- match.arg(scope)
@@ -344,7 +347,7 @@ validate_compact_marker_panel(
   "VZ compact lineage panel", 2L, 26L
 )
 validate_compact_marker_panel(
-  vz_other_markers, c("RL VZ", "Granule", "UBC", "eCN"), "VZ Other panel", 2L, 5L
+  vz_other_markers, c("RL VZ", "Granule", "UBC", "eCN", "Immature Neurons"), "VZ Other panel", 2L, 5L
 )
 validate_compact_marker_panel(
   vz_all_compact_markers, names(vz_dotplot_group_identities),
@@ -388,6 +391,7 @@ vz_palette <- c(
   "iCN"                = "#005A70",
   
   # --- Glial Lineage (blue through violet gradient) ---
+  "Glial Progenitors"  = "#7FBFFF",
   "RG Progenitors"     = "#A8DADC", # pastel aqua
   "Cycling Glia"       = "#B8C0FF", # pastel periwinkle
   "Astrocytes/Ependyma" = "#F6D6AD", # pastel peach
@@ -418,7 +422,8 @@ vz_dotplot_strip_colors <- c(
   Purkinje = unname(cluster_colors["Purkinje"]), GABA = unname(cluster_colors["GABA"]),
   Glia = unname(cluster_colors["Glia"]), OPCs = unname(cluster_colors["OPC"]),
   "RL VZ" = unname(vz_palette["RL VZ"]),
-  Granule = unname(cluster_colors["Granule"]), eCN = unname(vz_palette["eCN"])
+  Granule = unname(cluster_colors["Granule"]), eCN = unname(vz_palette["eCN"]),
+  "Immature Neurons" = unname(vz_palette["Immature Neurons"])
 )
 
 missing_vz_colors <- setdiff(vz_subcluster_order, names(vz_palette))
@@ -632,7 +637,7 @@ master_subcluster_order <- c(
   "Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs",
   "GABA Progenitors", "GABA Progenitors 1", "GABA Progenitors 2", "MLIs",
   "Golgi Cells", "GABA Interneurons", "iCN",
-  "RG Progenitors", "Cycling Glia", "BG Progenitors", "Astrocytes/Ependyma",
+  "Glial Progenitors", "RG Progenitors", "Cycling Glia", "BG Progenitors", "Astrocytes/Ependyma",
   "Radial Glia", "Cycling Radial Glia", "Bergmann Glia", "Astroglia", "Ependymal Cells",
   "Pre-OPCs", "OPCs",
   "RL VZ", "RL SVZ", "RL SVZ 1", "RL SVZ 2", "Cycling RL SVZ Progenitors",

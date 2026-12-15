@@ -99,7 +99,7 @@ generate_spatial_reports <- function(sample_id, input_rds_path, base_plot_dir) {
   )
   other_rows <- list(
     c("RL VZ", "Mature UBCs"),
-    "Unresolved"
+    c("Immature Neurons", "Unresolved")
   )
   p_facet <- build_faceted_spatial_rows(spatial_data, vz_palette, lineage_rows)
   p_other <- build_faceted_spatial_rows(spatial_data, vz_palette, other_rows)
