@@ -87,29 +87,14 @@ mn_extract_counts <- function(obj, assay, cells, panel, ensembl = FALSE) {
   rownames(result) <- alignment$comparison_feature[gi]
   list(counts = result, alignment = alignment)
 }
-mn_science_counts <- function(plan, panel, output_dir) {
+mn_science_counts <- function(plan, panel, output_dir, extract = "") {
   a <- resolve_science_genes(plan, panel$gene, panel = panel)
   pieces <- vector("list", nrow(plan$blocks)); cells <- plan$cells
-  tmp <- tempfile("mn_science_", fileext = ".bin"); log <- tempfile("mn_science_log_")
-  on.exit(unlink(c(tmp, log)), add = TRUE)
-  seen <- integer(nrow(cells)); ng <- length(plan$genes)
-  for (i in seq_len(nrow(plan$blocks))) {
-    start <- plan$blocks$source_start_zero_based[i]; nr <- plan$blocks$cells[i]
-    ci <- match(seq.int(start + 1L, length.out = nr), cells$source_row_one_based)
-    if (anyNA(ci)) stop("Science count block contains excluded cells.")
-    status <- system2(Sys.which("h5dump"), c("-d", "/shoji/Expression", "-s", paste0(start, ",0"),
-      "-c", paste0(nr, ",", ng), "-b", "LE", "-o", shQuote(tmp), shQuote(plan$input)), stdout = log, stderr = log)
-    if (status != 0L || !file.exists(tmp) || file.info(tmp)$size != as.double(nr) * ng * 2) stop("Science extraction failed at block ", i)
-    v <- readBin(tmp, integer(), n = nr * ng, size = 2L, signed = FALSE, endian = "little")
-    m <- matrix(v, nr, ng, byrow = TRUE)
-    if (any(rowSums(m) != cells$TotalUMIs[ci])) stop("Original Science count totals differ.")
-    pieces[[i]] <- Matrix::Matrix(t(m[, a$original_gene_index_one_based, drop = FALSE]), sparse = TRUE)
-    colnames(pieces[[i]]) <- cells$CellID[ci]
-    seen[ci] <- seen[ci] + 1L
-    if (i == 1L || i %% 20L == 0L || i == nrow(plan$blocks)) message("Science cell count blocks: ", i, "/", nrow(plan$blocks))
-  }
-  if (any(seen != 1L)) stop("Science selected cell coverage is not exactly once.")
-  if (file.info(plan$input)$size != plan$source_size || as.numeric(file.info(plan$input)$mtime) != plan$source_mtime) stop("Original Science source changed during reading.")
+  visit_science_expression(plan, function(m, ci, i, payload) {
+    piece <- Matrix::Matrix(t(m[, a$original_gene_index_one_based, drop = FALSE]), sparse = TRUE)
+    colnames(piece) <- cells$CellID[ci]
+    pieces[[i]] <<- piece
+  }, extract = extract, progress = "Science cell count blocks", every = 20L)
   result <- methods::as(do.call(cbind, pieces), "dgCMatrix")
   result <- result[, match(cells$CellID, colnames(result)), drop = FALSE]
   rownames(result) <- a$gene

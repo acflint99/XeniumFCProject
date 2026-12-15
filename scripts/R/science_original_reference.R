@@ -136,7 +136,111 @@ resolve_science_genes <- function(plan, shared_genes, feature_map = "", duplicat
              original_symbol = plan$genes[gi], accession = plan$accession[gi], stringsAsFactors = FALSE)
 }
 
-aggregate_science_original <- function(plan, shared_genes, output_dir, feature_map = "", duplicate_policy = "error", panel = NULL) {
+science_extract_files <- function(path) {
+  c(science_extract_manifest = file.path(path, "manifest.rds"),
+    science_extract_counts = file.path(path, "counts.uint16le"))
+}
+
+science_source_unchanged <- function(plan) {
+  info <- file.info(plan$input)
+  identical(info$size, plan$source_size) &&
+    identical(as.numeric(info$mtime), plan$source_mtime)
+}
+
+science_extract_identity <- function(plan) {
+  list(format_version = 1L, source = normalizePath(plan$input, mustWork = TRUE),
+       source_size = plan$source_size, source_mtime = plan$source_mtime,
+       cells = plan$cells, genes = plan$genes, accession = plan$accession)
+}
+
+# The extract stores the exact source bytes for the retained rows in source order.
+# Block boundaries can change between the extract and the comparison.
+visit_science_expression <- function(plan, consume, extract = "",
+                                     progress = "Science expression chunks", every = 10L) {
+  if (!science_source_unchanged(plan)) stop("Original Science source changed since metadata planning.")
+  cells <- plan$cells
+  ng <- length(plan$genes)
+  cached <- nzchar(extract)
+  if (cached) {
+    files <- science_extract_files(extract)
+    manifest <- readRDS(files[["science_extract_manifest"]])
+    expected_bytes <- as.double(nrow(cells)) * ng * 2
+    counts <- files[["science_extract_counts"]]
+    if (!identical(manifest$identity, science_extract_identity(plan)) ||
+        !identical(file.info(counts)$size, expected_bytes) ||
+        !identical(unname(tools::md5sum(counts)), manifest$counts_md5)) {
+      stop("Science count extract differs from the current source, cohort, gene order, or recorded checksum.")
+    }
+    con <- file(counts, "rb")
+    on.exit(close(con), add = TRUE)
+    message("Reusing validated Science count extract: ", extract)
+  } else {
+    tmp <- tempfile("science_count_block_", fileext = ".bin")
+    log <- tempfile("science_block_log_")
+    on.exit(unlink(c(tmp, log)), add = TRUE)
+  }
+  next_cell <- 1L
+  for (i in seq_len(nrow(plan$blocks))) {
+    start <- plan$blocks$source_start_zero_based[i]
+    nr <- plan$blocks$cells[i]
+    ci <- seq.int(next_cell, length.out = nr)
+    if (!identical(as.numeric(cells$source_row_one_based[ci]), as.numeric(seq.int(start + 1L, length.out = nr)))) {
+      stop("Science count block would skip, duplicate, reorder, or include excluded cells.")
+    }
+    bytes <- as.double(nr) * ng * 2
+    if (cached) {
+      payload <- readBin(con, "raw", n = bytes)
+    } else {
+      status <- system2(Sys.which("h5dump"), c("-d", "/shoji/Expression", "-s", paste0(start, ",0"),
+        "-c", paste0(nr, ",", ng), "-b", "LE", "-o", shQuote(tmp), shQuote(plan$input)), stdout = log, stderr = log)
+      if (status != 0L || !identical(file.info(tmp)$size, bytes)) {
+        stop("Science binary extraction failed or unexpected byte count at block ", i)
+      }
+      payload <- readBin(tmp, "raw", n = bytes)
+    }
+    if (length(payload) != bytes) stop("Science expression block is incomplete: ", i)
+    v <- readBin(payload, "integer", n = nr * ng, size = 2L, signed = FALSE, endian = "little")
+    m <- matrix(v, nrow = nr, ncol = ng, byrow = TRUE)
+    if (any(rowSums(m) != cells$TotalUMIs[ci])) {
+      stop("Science Expression row totals differ from original TotalUMIs at block ", i)
+    }
+    consume(m, ci, i, payload)
+    next_cell <- next_cell + nr
+    if (i == 1L || i %% every == 0L || i == nrow(plan$blocks)) message(progress, ": ", i, "/", nrow(plan$blocks))
+  }
+  if (next_cell != nrow(cells) + 1L) stop("Science selected cell coverage is incomplete.")
+  if (!science_source_unchanged(plan)) stop("Original Science source changed during expression reading.")
+  invisible(NULL)
+}
+
+write_science_extract <- function(plan, out) {
+  if (file.exists(out)) stop("Science count extract already exists: ", out)
+  if (!dir.exists(dirname(out)) && !dir.create(dirname(out), recursive = TRUE)) {
+    stop("Cannot create parent directory: ", dirname(out))
+  }
+  staging <- tempfile("science_extract_partial_", tmpdir = dirname(out))
+  if (!dir.create(staging)) stop("Cannot stage Science count extract.")
+  on.exit(unlink(staging, recursive = TRUE), add = TRUE)
+  files <- science_extract_files(staging)
+  con <- file(files[["science_extract_counts"]], "wb")
+  tryCatch(visit_science_expression(plan, function(m, ci, i, payload) writeBin(payload, con)),
+           finally = close(con))
+  hashes <- unname(tools::md5sum(files[["science_extract_counts"]]))
+  bytes <- as.double(nrow(plan$cells)) * length(plan$genes) * 2
+  if (anyNA(hashes) || !identical(file.info(files[["science_extract_counts"]])$size, bytes)) {
+    stop("Incomplete Science count extract.")
+  }
+  saveRDS(list(identity = science_extract_identity(plan), counts_md5 = hashes,
+               build_read_plan = plan$blocks, built_at = Sys.time()),
+          files[["science_extract_manifest"]])
+  # Read the saved extract as a consumer would, rechecking the checksum and every row.
+  visit_science_expression(plan, function(m, ci, i, payload) NULL, extract = staging,
+                           progress = "Science extract validation blocks", every = 40L)
+  if (file.exists(out) || !file.rename(staging, out)) stop("Cannot publish Science count extract: ", out)
+  invisible(out)
+}
+
+aggregate_science_original <- function(plan, shared_genes, output_dir, feature_map = "", duplicate_policy = "error", panel = NULL, extract = "") {
   if (file.info(plan$input)$size != plan$source_size || as.numeric(file.info(plan$input)$mtime) != plan$source_mtime) stop("Original Science input changed after metadata preflight.")
   alignment <- resolve_science_genes(plan, shared_genes, feature_map, duplicate_policy, panel)
   if (!is.null(panel) && !nzchar(feature_map)) {
@@ -151,7 +255,7 @@ aggregate_science_original <- function(plan, shared_genes, output_dir, feature_m
   keep_genes <- alignment$gene; gi <- alignment$original_gene_index_one_based
   cluster_ids <- sort(plan$lookup$ClusterID[plan$lookup$selected_cells > 0])
   sums <- matrix(0, length(keep_genes), length(cluster_ids), dimnames = list(keep_genes, as.character(cluster_ids)))
-  cells <- plan$cells; n_genes <- length(plan$genes); seen <- integer(nrow(cells))
+  cells <- plan$cells
   write.csv(cells, file.path(output_dir, "science_selected_cells.csv"), row.names = FALSE)
   write.csv(plan$lookup, file.path(output_dir, "science_original_cluster_selection.csv"), row.names = FALSE)
   write.csv(plan$blocks, file.path(output_dir, "science_expression_read_plan.csv"), row.names = FALSE)
@@ -160,29 +264,11 @@ aggregate_science_original <- function(plan, shared_genes, output_dir, feature_m
   write.csv(plan$gene_duplicates, file.path(output_dir, "science_original_duplicate_symbols.csv"), row.names = FALSE)
   omitted <- if (duplicate_policy == "omit") plan$gene_duplicates[plan$gene_duplicates$Gene %in% shared_genes, , drop = FALSE] else plan$gene_duplicates[FALSE, , drop = FALSE]
   write.csv(omitted, file.path(output_dir, "science_omitted_ambiguous_genes.csv"), row.names = FALSE)
-  tmp <- tempfile("science_count_block_", fileext = ".bin"); log <- tempfile("science_block_log_")
-  on.exit(unlink(c(tmp, log)), add = TRUE)
-  for (i in seq_len(nrow(plan$blocks))) {
-    start <- plan$blocks$source_start_zero_based[i]; nr <- plan$blocks$cells[i]
-    ci <- match(seq.int(start + 1L, length.out = nr), cells$source_row_one_based)
-    if (anyNA(ci)) stop("Science expression chunk would include an excluded cell.")
-    # h5dump exports a bounded hyperslab in C row-major order, uint16 little endian.
-    status <- system2(Sys.which("h5dump"), c("-d", "/shoji/Expression", "-s", paste0(start, ",0"),
-      "-c", paste0(nr, ",", n_genes), "-b", "LE", "-o", shQuote(tmp), shQuote(plan$input)), stdout = log, stderr = log)
-    expected_bytes <- as.double(nr) * n_genes * 2
-    if (status != 0L || !file.exists(tmp) || file.info(tmp)$size != expected_bytes) stop("Science binary extraction failed or unexpected byte count at chunk ", i)
-    v <- readBin(tmp, what = integer(), n = nr * n_genes, size = 2L, signed = FALSE, endian = "little")
-    m <- matrix(v, nrow = nr, ncol = n_genes, byrow = TRUE)
-    # A full-gene sum check detects transpose, byte-order, and raw-count inconsistencies.
-    if (any(rowSums(m) != cells$TotalUMIs[ci])) stop("Science Expression row totals differ from original TotalUMIs in chunk ", i, "; stop for source/count semantics review.")
+  visit_science_expression(plan, function(m, ci, i, payload) {
     by_cluster <- rowsum(m[, gi, drop = FALSE], group = cells$Clusters[ci], reorder = FALSE)
     jj <- match(rownames(by_cluster), colnames(sums))
-    sums[, jj] <- sums[, jj, drop = FALSE] + t(by_cluster)
-    seen[ci] <- seen[ci] + 1L
-    if (i == 1L || i %% 10L == 0L || i == nrow(plan$blocks)) message("Science expression chunks: ", i, "/", nrow(plan$blocks))
-  }
-  if (any(seen != 1L)) stop("Not every retained Science cell was read exactly once.")
-  if (file.info(plan$input)$size != plan$source_size || as.numeric(file.info(plan$input)$mtime) != plan$source_mtime) stop("Science source changed during expression reading.")
+    sums[, jj] <<- sums[, jj, drop = FALSE] + t(by_cluster)
+  }, extract = extract)
   list(counts = sums, cell_counts = data.frame(reference_label = as.character(cluster_ids),
          cells = plan$lookup$selected_cells[match(cluster_ids, plan$lookup$ClusterID)]))
 }

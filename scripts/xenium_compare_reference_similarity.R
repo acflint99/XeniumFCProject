@@ -8,7 +8,7 @@ keys <- c("query", "out", "query-assay", "sample-column", "bootstrap", "seed",
           "aldinger", "sepp", "science", "aldinger-label", "sepp-label", "science-label",
           "aldinger-assay", "sepp-assay", "science-assay", "references",
           "aldinger-feature-column", "sepp-feature-column", "science-feature-column",
-          "aldinger-feature-map", "sepp-feature-map", "science-feature-map", "science-block-rows", "science-duplicate-policy", "panel-json")
+          "aldinger-feature-map", "sepp-feature-map", "science-feature-map", "science-block-rows", "science-extract", "science-duplicate-policy", "panel-json")
 opt <- list()
 for (a in args) {
   if (a %in% flags) next
@@ -34,6 +34,7 @@ if ("--help" %in% args) {
       "Default bootstrap=100; uncertainty conditions on fixed reference profiles.\n",
       "--legacy-query-labels preserves saved standalone Endothelial/Pericytes query labels and marks outputs as legacy; it does not modify the object.\n",
       "--ubc-by-branch compares VZ and residual UBCs separately and exports marker profiles.\n",
+      "--science-extract=DIR uses validated Science raw counts from a saved extract.\n",
       "Use a NEW --out directory for each run; existing directories are protected.\n", sep = "")
   quit(save = "no")
 }
@@ -122,6 +123,11 @@ science_block_rows <- suppressWarnings(as.numeric(value("science-block-rows", "5
 science_duplicate_policy <- value("science-duplicate-policy", "error")
 if (!science_duplicate_policy %in% c("error", "omit")) stop("Invalid --science-duplicate-policy (error or omit).")
 if (science_h5 && nzchar(feature_maps[["science"]]) && science_duplicate_policy != "error") stop("Choose a Science feature map OR duplicate omission, not both.")
+science_extract <- value("science-extract", "")
+if (nzchar(science_extract)) {
+  if (!science_h5) stop("--science-extract requires the original Science HDF5 reference.")
+  science_extract <- path(science_extract)
+}
 science_plan <- NULL
 source(here::here("scripts", "R", "science_original_reference.R"))
 source(here::here("scripts", "R", "reference_similarity_plots.R"))
@@ -160,7 +166,8 @@ if (!is.finite(seed) || seed < 0 || seed > .Machine$integer.max || seed != floor
 map_inputs <- if (any(nzchar(feature_maps))) {
   setNames(feature_maps[nzchar(feature_maps)], paste0(names(feature_maps)[nzchar(feature_maps)], "_feature_map"))
 } else character()
-inputs <- c(query = query, paths, map_inputs, if (nzchar(panel_file)) c(original_panel_json = panel_file))
+inputs <- c(query = query, paths, map_inputs, if (nzchar(panel_file)) c(original_panel_json = panel_file),
+            if (nzchar(science_extract)) science_extract_files(science_extract))
 print(data.frame(dataset = names(inputs), path = unname(inputs), exists = file.exists(inputs)), row.names = FALSE)
 print(data.frame(reference = refs, assay = assays, original_label_column = labels), row.names = FALSE)
 cat("Manifest samples:", length(samples), "\nOutput:", out, "\nBootstrap:", B, "seed:", seed,
@@ -509,7 +516,8 @@ for (level in levels_q) write_table(query_data[[level]]$pairs, paste0(level, "_s
 for (ref in refs) {
   message("Loading reference: ", ref)
   if (ref == "science" && science_h5) {
-    result <- aggregate_science_original(science_plan, rownames(query_data[[1L]]$counts), out, feature_maps[["science"]], science_duplicate_policy, panel_map)
+    result <- aggregate_science_original(science_plan, rownames(query_data[[1L]]$counts), out, feature_maps[["science"]], science_duplicate_policy, panel_map,
+                                         extract = science_extract)
     rc <- result$counts; rl <- colnames(rc)
     if (labels[["science"]] == "CellClass") {
       class_names <- science_plan$lookup$Class[match(rl, as.character(science_plan$lookup$ClusterID))]
@@ -699,6 +707,7 @@ writeLines(c(paste("Started:", started), paste("Finished:", Sys.time()),
              "References used in annotation: agreement is not independent validation.",
              "Original source IDs/labels are retained within each approved cohort. Science HDF5 uses Region=Cerebellum and source Age 9–15 inclusive, original CellClass (or explicit Clusters)/Gene, sum of spliced+unspliced UMIs from Expression.",
              "Approved broader fetal coverage: Aldinger age 9–21 PCW inclusive; Sepp original fetal stages 7,8,9,11,17,20 wpc in reviewed cerebellar tissues. Cell/cluster labels are not changed; Sepp cells lacking original named annotations are excluded from comparison and audited, as approved 2026-10-22.",
+             if (nzchar(science_extract)) paste("Science validated raw-count extract:", science_extract) else NULL,
              "Science summaries are recomputed for selected cells in bounded blocks, never taken from whole-reference MeanExpression. Source objects and published labels are unchanged.",
              capture.output(sessionInfo())), file.path(out, "methods_and_session.txt"))
 file.copy(here::here("scripts", "xenium_compare_reference_similarity.R"), file.path(out, "script_snapshot.R"))

@@ -4,7 +4,7 @@
 # --dry-run / --list: <1 minute, paths/dependencies only; no large RDS/HDF5 reads.
 args <- commandArgs(trailingOnly = TRUE)
 flags <- c("--dry-run", "--list", "--legacy-query-labels", "--ubc-by-branch", "--help")
-keys <- c("reference", "query", "aldinger", "sepp", "science", "panel-json", "out", "seed", "feature-cells", "max-dense-gib", "science-block-rows")
+keys <- c("reference", "query", "aldinger", "sepp", "science", "panel-json", "out", "seed", "feature-cells", "max-dense-gib", "science-block-rows", "science-extract")
 opt <- list()
 for (a in args) {
   if (a %in% flags) next
@@ -23,6 +23,7 @@ if ("--help" %in% args) {
       "--legacy-query-labels preserves saved legacy Endothelial/Pericytes query labels and marks every output as legacy; it does not modify the object.\n",
       "--ubc-by-branch scores fine labels with VZ and residual UBCs separated.\n",
       "seed=42; max-dense-gib=32 bounds a single dense rank matrix, not total job memory.\n",
+      "--science-extract=DIR uses validated raw counts for the Science task.\n",
       "science-block-rows=512 controls Science HDF5 I/O block size only (1–1024); it does not change selected cells or scores.\n",
       "Uses official fast_version=TRUE, one_vs_best=FALSE, symmetric_output=FALSE.\n",
       "No bootstrapping, automatic found threshold, label changes or package installation.\n", sep="")
@@ -54,8 +55,15 @@ if ("--list" %in% args) {
   cat("Manifest samples:",nrow(manifest),"; reference array 1-3; both query levels per task.\n")
   quit(save="no")
 }
+source(here::here("scripts","R","science_original_reference.R"))
+science_extract <- value("science-extract", "")
+if (nzchar(science_extract)) {
+  if (ref != "science") stop("--science-extract applies only to the Science reference.")
+  science_extract <- path(science_extract)
+}
 inputs <- c(query=query, reference=paths[[ref]], original_panel=panel_file,
-            palette=here::here("scripts","color_palette.R"), manifest=resolve_config_path(config$manifests$samples,config))
+            palette=here::here("scripts","color_palette.R"), manifest=resolve_config_path(config$manifests$samples,config),
+            if (nzchar(science_extract)) science_extract_files(science_extract))
 print(data.frame(package=required,available=available),row.names=FALSE)
 print(data.frame(input=names(inputs),path=unname(inputs),exists=file.exists(inputs)),row.names=FALSE)
 if ("--dry-run" %in% args) {
@@ -77,7 +85,6 @@ science_block_rows <- integer_option("science-block-rows","512")
 if (science_block_rows > 1024L) stop("Invalid --science-block-rows (1–1024).")
 max_dense <- suppressWarnings(as.numeric(value("max-dense-gib","32")))
 if (!is.finite(max_dense) || max_dense <= 0) stop("Invalid dense-matrix memory guard.")
-source(here::here("scripts","R","science_original_reference.R"))
 source(here::here("scripts","R","metaneighbor_original_io.R"))
 source(here::here("scripts","R","metaneighbor_results.R"))
 source(here::here("scripts","R","reference_similarity_plots.R"))
@@ -117,7 +124,7 @@ message("Loading original reference: ",ref)
 if (ref == "science") {
   plan <- plan_science_original(paths[[ref]],science_block_rows)
   rmd <- plan$cells; rownames(rmd) <- rmd$CellID
-  rc <- mn_science_counts(plan,panel,out); original_label <- "CellClass"
+  rc <- mn_science_counts(plan, panel, out, extract = science_extract); original_label <- "CellClass"
   write(plan$summary,"science_cohort_summary.csv")
 } else {
   obj <- readRDS(paths[[ref]]); original <- mn_metadata(obj)
@@ -202,6 +209,7 @@ write(panel,"original_panel_ids.csv")
 write(data.frame(path=panel_file,md5=unname(tools::md5sum(panel_file))),"panel_provenance.csv")
 writeLines(c(paste("Reference:",ref,"original label:",original_label),paste("Seed:",seed,"feature selection cap per study:",feature_cells),
   paste("Started:",started,"Finished:",Sys.time()),paste("Shared panel genes:",length(shared),"recurrent HVGs:",length(genes),"Science HDF5 block rows:",science_block_rows),
+  if (nzchar(science_extract)) paste("Science validated raw-count extract:", science_extract) else NULL,
   "Official MetaNeighborUS fast_version=TRUE (published low-memory approximation), node_degree_normalization=TRUE, one_vs_best=FALSE, symmetric_output=FALSE.",
   "Raw-count within-cell ranks. Feature selection uses random cells only. Cells with constant values across selected HVGs cannot be ranked; they alone are excluded from AUROC scoring and recorded in rank_constant_cell_audit.csv.",
   if (legacy_query_labels) "LEGACY QUERY LABEL MODE: saved standalone Endothelial and Pericytes labels are preserved as-is for this comparison; results are not under the current Vascular = Endothelial + Pericytes convention." else "CURRENT QUERY LABEL MODE: the saved labels were validated against the approved fine-to-broad map.",
