@@ -10,23 +10,23 @@ source(here("scripts", "R", "config.R"))
 source(here("scripts", "color_palette.R"))
 source(here("scripts", "R", "spatial_report_helpers.R"))
 
-pc_groups <- c("Early-born Purkinjes", "Immature Purkinjes", "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes")
-pc_colors <- c(
-  "Early-born Purkinjes" = "#CC79A7",
-  "Immature Purkinjes" = "#E69F00",
-  "Late-born Purkinjes 1" = "#009E73",
-  "Late-born Purkinjes 2" = "#7B2CBF",
-  "Maturing Purkinjes" = "#0072B2"
-)
-# The core marker is paired with the immature and maturing states, while the
-# other pages use the requested state-defining marker pairs.
+pc_groups <- c("Immature Purkinjes", "Purkinjes 1", "Purkinjes 2",
+               "Purkinjes 3", "Purkinjes 4", "Maturing Purkinjes")
+pc_colors <- vz_palette[pc_groups]
+# Display-only marker pairs aligned to the current VZ cluster map. They do
+# not change the annotated identities or any marker-based decision rule.
 state_panels <- list(
-  "Early-born Purkinjes" = c("PTGER3", "FOXP1"),
-  "Late-born Purkinjes 1" = c("EBF2", "VSTM2L"),
-  "Late-born Purkinjes 2" = c("EN1", "PCDH10"),
-  "Immature Purkinjes" = c("FOXP4", "DCX"),
-  "Maturing Purkinjes" = c("NXPH4", "NELL1")
+  "Immature Purkinjes" = c("NREP", "DCX"),
+  "Purkinjes 1" = c("PTGER3", "CNTNAP4"),
+  "Purkinjes 2" = c("CDH13", "EBF1"),
+  "Purkinjes 3" = c("TMEFF2", "TRPC3"),
+  "Purkinjes 4" = c("CBLN1", "ZIC2"),
+  "Maturing Purkinjes" = c("CALB1", "VSTM2L")
 )
+if (!identical(pc_groups, names(pc_colors)) ||
+    !identical(pc_groups, names(state_panels))) {
+  stop("Reviewer spatial panel groups, colors, and marker pairs must align.")
+}
 all_markers <- unique(unlist(state_panels, use.names = FALSE))
 expression_colours <- c("#4A4A4A", "#6A1B9A", "#C23B9B", "#FFD166", "#FFFDE7")
 expression_values <- c(0, 1e-12, 0.55, 0.82, 1)
@@ -134,6 +134,7 @@ for (i in seq_along(input_paths)) {
   missing <- setdiff(required, colnames(object[[]]))
   if (length(missing)) stop(sample_ids[[i]], " lacks metadata: ", paste(missing, collapse = ", "))
   labels <- as.character(object$VZ_subcluster)
+  assert_current_vz_purkinje_labels(labels)
   pcw <- unique(as.character(object$PCW[labels %in% pc_groups]))
   pcw <- pcw[!is.na(pcw) & nzchar(pcw)]
   if (length(pcw) != 1L || !is.finite(pcw_number(pcw))) stop(sample_ids[[i]], " has invalid PCW metadata among Purkinje cells.")
@@ -212,6 +213,7 @@ for (panel_name in names(state_panels)) {
   for (sample_id in selected$sample_id) {
     object <- readRDS(input_paths[match(sample_id, sample_ids)])
     labels <- as.character(object$VZ_subcluster)
+    assert_current_vz_purkinje_labels(labels)
     pcw <- unique(as.character(object$PCW[labels %in% pc_groups]))
     coords <- spatial_coordinates(object, sample_id)
     normalized <- matrix_layer(object, "Xenium", "data")

@@ -5,16 +5,16 @@ options(bitmapType = "cairo")
 suppressPackageStartupMessages(library(here))
 source(here("scripts", "R", "config.R"))
 source(here("scripts", "color_palette.R"))
-pc_groups <- c("Early-born Purkinjes", "Immature Purkinjes", "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes")
+pc_groups <- vz_dotplot_group_identities[["Purkinje"]]
 program_sets <- list(
   "Purkinje core" = c("RORA", "PCP4", "CA8", "CALB1", "ITPR1", "SKOR2", "DAB1", "FOXP2"),
-  "RL / granule-lineage contrast" = c("LMX1A", "WLS", "ATOH1", "SFRP1", "CXCR4", "MYCN", "PAX6", "EOMES", "OTX2", "RSPO3"),
+  "RL / granule-lineage contrast" = c("LMX1A", "WLS", "ATOH1", "SFRP1", "CXCR4", "MYCN", "PAX6", "EOMES", "OTX2", "RSPO3", "CBLN1", "ZIC2"),
   "Immature neuronal contrast" = c("DCX", "STMN2", "TUBB2B", "TUBA1A", "GAP43", "ELAVL3", "NEUROD1", "NHLH1", "TUBB3", "RELN")
 )
 # These are developmental/noncanonical markers that warrant an explicit
 # same-cell identity check when they appear in a Purkinje subcluster. This is
 # evidence for coexpression, not a relabeling rule.
-confirmation_markers <- c("RELN", "PAX6", "NEUROD1", "ZIC4", "DCX", "STMN2", "TUBB2B")
+confirmation_markers <- c("RELN", "CBLN1", "ZIC2", "PAX6", "NEUROD1", "ZIC4", "DCX", "STMN2", "TUBB2B")
 args <- commandArgs(trailingOnly = TRUE)
 valid_options <- c("--dry-run", "--overwrite")
 if (any(!args %in% valid_options) || all(valid_options %in% args)) stop("Usage: Rscript scripts/xenium_vz_10b_purkinje_identity_guardrails.R [--dry-run|--overwrite]")
@@ -67,6 +67,7 @@ for (i in seq_along(input_paths)) {
   if (!"Xenium" %in% SeuratObject::Assays(object)) stop(sample_id, " lacks Xenium assay.")
   all_cells <- colnames(object)
   labels <- as.character(object$VZ_subcluster)
+  assert_current_vz_purkinje_labels(labels)
   pc_cells <- all_cells[labels %in% pc_groups]
   if (!length(pc_cells)) stop(sample_id, " contains no approved Purkinje cells.")
   pcw <- unique(as.character(object$PCW[match(pc_cells, all_cells)]))

@@ -16,37 +16,51 @@ pc_groups <- intersect(vz_subcluster_order, vz_dotplot_group_identities[["Purkin
 # never imputed, and never used as evidence against a subcluster.
 marker_sets <- list(
   "Purkinje core" = c("RORA", "PCP4", "CA8", "CALB1", "ITPR1", "SKOR2", "DAB1", "FOXP2"),
-  "Birth timing / patterning" = c("PTGER3", "FOXP1", "FOXP4", "EBF1", "EBF2", "EN1", "NDNF", "TRPC3", "TMEFF2", "ETV1", "RORB"),
+  "Published Purkinje patterning / local candidates" = c("PTGER3", "FOXP1", "FOXP4", "EBF1", "EBF2", "EN1", "NDNF", "TRPC3", "TMEFF2", "ETV1", "RORB"),
   "Differentiation / connectivity" = c("PCDH10", "EPHA4", "AJAP1", "NXPH4", "NELL1", "VSTM2L", "CNTNAP4", "KCNC3", "NEFL", "BCL11A", "NPTX2", "RFTN1"),
   "Immature neuronal state" = c("DCX", "STMN2", "TUBB2B", "STMN1", "NREP"),
   "Additional post-QC candidates" = c("POSTN", "MAB21L2", "KITLG", "COL4A2", "CDH13", "PRMT8", "SCG2"),
+  "Cluster 22 differential markers; UBC overlap" = c("CBLN1", "RELN", "ZIC2"),
   "Cycling state" = c("TOP2A", "CENPF", "TPX2", "CCNB1")
 )
-# These candidates reflect the resolution-1 marker review and Stage-6 heatmap.
-# Immature-neuronal and cycling genes test state, alongside the core-PC panel.
+# Three non-repeated display genes per group, prioritizing published PC or
+# developmental-state evidence and then sample-consistent local enrichment.
+# Display assignment does not imply exclusive expression or a one-to-one match
+# to a published subtype. DCX/STMN2 and cycling genes are not PC-specific.
 canonical_candidates <- list(
-  "Patterning Purkinjes" = c("PTGER3", "COL4A2", "CNTNAP4"),
-  "Immature Purkinjes" = c("DCX", "STMN1", "NREP"),
-  "Early-born Purkinjes" = c("FOXP4", "EBF1", "KITLG"),
-  "Late-born Purkinjes 1" = c("CDH13", "PRMT8", "EN1"),
-  "Late-born Purkinjes 2" = c("NELL1", "TMEFF2", "TRPC3"),
-  "Maturing Purkinjes" = c("MAB21L2", "SCG2", "EBF2"),
+  "Immature Purkinjes" = c("DCX", "STMN2", "NREP"),
+  "Purkinjes 1" = c("ITPR1", "FOXP4", "FOXP1"),
+  "Purkinjes 2" = c("EBF1", "EPHA4", "PCDH10"),
+  "Purkinjes 3" = c("ETV1", "TRPC3", "NELL1"),
+  # Strongest depth-matched cluster-22 signals in the final label review.
+  # These overlap UBC expression and do not establish Purkinje specificity.
+  "Purkinjes 4" = c("CBLN1", "RELN", "ZIC2"),
+  "Maturing Purkinjes" = c("CALB1", "EBF2", "VSTM2L"),
   "Cycling Purkinjes" = c("TOP2A", "CENPF", "TPX2")
 )
-stopifnot(identical(pc_groups, names(canonical_candidates)))
+stopifnot(identical(pc_groups, names(canonical_candidates)), all(lengths(canonical_candidates) == 3L))
+candidate_evidence <- c(
+  DCX = "published_neuronal_state", STMN2 = "published_neuronal_state", NREP = "local_candidate",
+  ITPR1 = "published_PC", FOXP4 = "published_PC_patterning", FOXP1 = "published_PC_patterning",
+  EBF1 = "published_PC_patterning", EPHA4 = "published_PC_patterning", PCDH10 = "published_PC_patterning",
+  ETV1 = "published_PC_patterning", TRPC3 = "published_PC_maturation", NELL1 = "local_candidate",
+  CBLN1 = "local_cluster22_UBC_overlap", RELN = "local_cluster22_UBC_overlap",
+  ZIC2 = "local_cluster22_UBC_overlap",
+  CALB1 = "published_PC_maturation", EBF2 = "published_PC_patterning", VSTM2L = "local_candidate",
+  TOP2A = "published_cell_cycle", CENPF = "published_cell_cycle", TPX2 = "published_cell_cycle"
+)
 marker_genes <- unique(unlist(marker_sets, use.names = FALSE))
 canonical_genes <- unique(unlist(canonical_candidates, use.names = FALSE))
 canonical_gene_order <- unlist(canonical_candidates, use.names = FALSE)
 canonical_gene_groups <- rep(names(canonical_candidates), lengths(canonical_candidates))
 names(canonical_gene_groups) <- canonical_gene_order
 # The expanded review panel keeps every marker, but orders them as core identity
-# followed by the same developmental sequence as the primary panel, then the
-# unresolved/secondary candidates. This prevents broad markers from visually
-# masquerading as a defining subcluster pair.
+# followed by the published panel, then local candidates.
 expanded_gene_order <- unique(c(marker_sets[["Purkinje core"]], canonical_gene_order, marker_genes))
 if (!all(canonical_genes %in% marker_genes) || anyDuplicated(canonical_gene_order)) {
   stop("Candidate markers must be unique and included in the expanded Purkinje panel.")
 }
+if (!setequal(names(candidate_evidence), canonical_gene_order)) stop("Candidate evidence must cover each display gene exactly once.")
 
 args <- commandArgs(trailingOnly = TRUE)
 valid_options <- c("--dry-run", "--overwrite")
@@ -157,6 +171,7 @@ for (i in seq_along(input_paths)) {
     "legacy_non_manifest_identifier"
   }
   labels <- as.character(object$VZ_subcluster)
+  assert_current_vz_purkinje_labels(labels)
   pc_cells <- colnames(object)[labels %in% pc_groups]
   if (!length(pc_cells)) stop(sample_id, " contains no approved Purkinje cells.")
   observed_groups <- pc_groups[pc_groups %in% labels]
@@ -238,6 +253,7 @@ consistency$evidence_rank <- with(consistency, positive_effect_fraction * pmax(m
 consistency <- consistency[order(match(consistency$VZ_subcluster, pc_groups), -consistency$evidence_rank, consistency$gene), , drop = FALSE]
 canonical_summary <- consistency[consistency$gene %in% canonical_genes, , drop = FALSE]
 canonical_summary$reference_candidate_for <- vapply(canonical_summary$gene, function(gene) paste(names(canonical_candidates)[vapply(canonical_candidates, function(x) gene %in% x, logical(1))], collapse = ";"), character(1))
+canonical_summary$candidate_evidence <- unname(candidate_evidence[canonical_summary$gene])
 median_or_na <- function(values) {
   values <- values[is.finite(values)]
   if (length(values)) stats::median(values) else NA_real_
@@ -299,7 +315,7 @@ expanded_plot <- make_dotplot(enrichment[enrichment$gene %in% marker_genes, , dr
                               "Expanded Purkinje marker review panel", "Cell-weighted expression across samples. Colors compare subclusters within each gene.",
                               gene_order = expanded_gene_order)
 canonical_plot <- make_dotplot(enrichment[enrichment$gene %in% canonical_genes, , drop = FALSE],
-                               "Purkinje subcluster candidate markers", "Cell-weighted expression across samples. Immature and cycling markers test developmental state.",
+                               "Purkinje subcluster marker review", "Three non-repeated genes per group; published evidence prioritized. Display assignment does not imply exclusive expression.",
                                gene_order = canonical_gene_order, gene_groups = canonical_gene_groups)
 sample_plot_data <- canonical_summary
 if (!nrow(sample_plot_data)) stop("No candidate markers have within-sample contrasts.")
@@ -377,7 +393,7 @@ write.csv(data.frame(
   input_rds_pattern = file.path(output_root, "xenium", "vz", "07_mapped", "rds", "*_VZ_QC_Subclusters.rds"),
   label_column = "VZ_subcluster", assay = "Xenium", expression_layer = "data", detection_layer = "counts",
   inference_unit = "sample", marker_test = "within-sample target versus other Purkinje cells; two-sided sign test across samples with nonzero differences",
-  candidate_markers = "Xenium post-QC resolution-1 marker review and Stage-6 Top5 heatmap",
+  candidate_markers = "Three non-repeated genes per group, prioritizing published Purkinje or state evidence followed by sample-consistent local candidates; evidence class recorded in CanonicalCandidate_Validation.csv",
   spatial_metric = "mean fraction of ten nearest Purkinje neighbors with same label minus observed within-sample label fraction",
   marker_sources = "Sepp et al. Nature 2024 (doi:10.1038/s41586-023-06884-x); human fetal cerebellum atlases (doi:10.1038/s41421-024-00656-1); Wizeman et al. eLife 2019 (doi:10.7554/eLife.42385)",
   stringsAsFactors = FALSE), output_paths[[8]], row.names = FALSE)
