@@ -6,6 +6,8 @@ corrected_broad_from_subcluster <- c(
   "Maturing PCs" = "Purkinje", "Early-born PCs" = "Purkinje",
   "Late-born PCs" = "Purkinje", "Patterning PCs" = "Purkinje",
   "Early-born Purkinjes" = "Purkinje", "Immature Purkinjes" = "Purkinje",
+  "Purkinjes 1" = "Purkinje", "Purkinjes 2" = "Purkinje",
+  "Purkinjes 3" = "Purkinje", "Purkinjes 4" = "Purkinje",
   "Late-born Purkinjes 1" = "Purkinje", "Late-born Purkinjes 2" = "Purkinje",
   "Maturing Purkinjes" = "Purkinje", "Patterning Purkinjes" = "Purkinje",
   "Cycling Purkinjes" = "Purkinje", "Immature Neurons" = "Unknown",

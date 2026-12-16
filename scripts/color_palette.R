@@ -242,13 +242,13 @@ vz_markers <- list(
 )
 
 # 1. Define the subcluster order (shared across scripts)
-# Current approved VZ labels only. Legacy shared colors remain available for
-# other branches; no cell identities or biological routing are changed here.
+# Current approved VZ labels come first. Historical labels remain available
+# for reading prior objects, but current Purkinje drivers reject stale labels.
 vz_subcluster_order <- c(
-  # Resolution-1 VZ taxonomy: developmental display order.
+  # Resolution-1 VZ taxonomy: approved Purkinje display order.
   "VZPs", "Cycling VZPs", "Cycling Progenitors",
-  "Patterning Purkinjes", "Early-born Purkinjes",
-  "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes",
+  "Immature Purkinjes", "Purkinjes 1", "Purkinjes 2", "Purkinjes 3", "Purkinjes 4",
+  "Maturing Purkinjes",
   "Cycling Purkinjes",
   "GABA Progenitors", "Golgi Cells", "MLIs", "iCN",
   "Glial Progenitors", "Radial Glia", "Bergmann Glia", "Astroglia", "Ependymal Cells",
@@ -258,13 +258,15 @@ vz_subcluster_order <- c(
   "Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs",
   "GABA Interneurons",
   "RG Progenitors", "Cycling Glia", "Astrocytes/Ependyma",
-  "Differentiating GCs", "eCN", "Immature Purkinjes"
+  "Differentiating GCs", "eCN",
+  "Patterning Purkinjes", "Early-born Purkinjes",
+  "Late-born Purkinjes 1", "Late-born Purkinjes 2"
 )
 
 # Cells with unresolved lineage remain visible in global and Other plots.
 vz_other_subclusters <- c(
   "RL VZ", "Differentiating GCs", "eCN", "Immature UBCs", "Mature UBCs",
-  "Immature Neurons", "Immature Purkinjes", "Unresolved"
+  "Immature Neurons", "Unresolved"
 )
 vz_lineage_subclusters <- setdiff(vz_subcluster_order, vz_other_subclusters)
 vz_dotplot_lineage_subclusters <- vz_lineage_subclusters
@@ -303,8 +305,8 @@ vz_all_compact_markers <- c(vz_compact_lineage_markers, vz_other_markers)
 vz_dotplot_group_identities <- list(
   "VZ" = c("VZPs", "Cycling VZPs", "Cycling Progenitors"),
   "Purkinje" = c(
-    "Patterning Purkinjes", "Early-born Purkinjes",
-    "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes",
+    "Immature Purkinjes", "Purkinjes 1", "Purkinjes 2", "Purkinjes 3", "Purkinjes 4",
+    "Maturing Purkinjes",
     "Cycling Purkinjes"
   ),
   "GABA" = c("GABA Progenitors", "Golgi Cells", "MLIs", "GABA Interneurons", "iCN"),
@@ -317,6 +319,19 @@ vz_dotplot_group_identities <- list(
   "Granule" = "Differentiating GCs", "UBC" = "Mature UBCs", "eCN" = "eCN",
   "Immature Neurons" = "Immature Neurons"
 )
+assert_current_vz_purkinje_labels <- function(labels) {
+  observed <- unique(as.character(labels))
+  legacy <- intersect(observed, c("Patterning Purkinjes", "Early-born Purkinjes",
+                                  "Late-born Purkinjes 1", "Late-born Purkinjes 2"))
+  if (length(legacy)) {
+    stop("Input uses pre-revision VZ Purkinje labels: ", paste(legacy, collapse = ", "),
+         ". Regenerate the protected Stage-6 and Stage-7 objects before this analysis.")
+  }
+  if (!any(observed %in% vz_dotplot_group_identities[["Purkinje"]])) {
+    stop("Input contains no current VZ Purkinje labels.")
+  }
+  invisible(TRUE)
+}
 active_vz_dotplot_markers <- function(identities, scope = c("all", "lineage", "other")) {
   scope <- match.arg(scope)
   panels <- switch(scope, all = vz_all_compact_markers,
@@ -368,11 +383,15 @@ vz_palette <- c(
   "VZPs"                = "#FF00D4", # Cool neon pink, matching broad VZ
   "Cycling VZPs"        = "#B000A8", # Deeper purple-magenta
   "Cycling Progenitors" = "#FFFF00",
-  "Patterning Purkinjes" = "#C4B5FD", # pale violet: earliest displayed PC state
-  "Immature Purkinjes"  = "#A5B4FC", # periwinkle
-  "Early-born Purkinjes" = "#8B5CF6", # violet
-  "Late-born Purkinjes 1" = "#38BDF8", # sky blue
-  "Late-born Purkinjes 2" = "#6366F1", # indigo
+  "Immature Purkinjes"  = "#8B5CF6", # retains former cluster-4 color
+  "Purkinjes 1" = "#C4B5FD", # former cluster 0
+  "Purkinjes 2" = "#38BDF8", # former cluster 10
+  "Purkinjes 3" = "#6366F1", # former cluster 15
+  "Purkinjes 4" = "#2563EB", # reviewed cluster 22; blue Purkinje palette
+  "Patterning Purkinjes" = "#C4B5FD", # legacy labels for prior objects
+  "Early-born Purkinjes" = "#8B5CF6",
+  "Late-born Purkinjes 1" = "#38BDF8",
+  "Late-born Purkinjes 2" = "#6366F1",
   "Maturing Purkinjes"  = "#1E3A8A", # navy
   "Cycling Purkinjes"   = "#A855F7", # purple cell-cycle state
   "Immature Neurons"    = "#FF66B2",
@@ -631,8 +650,9 @@ subcluster_palette <- subcluster_palette[!duplicated(names(subcluster_palette))]
 
 master_subcluster_order <- c(
   "VZPs", "Cycling VZPs", "Cycling Progenitors", "Immature Neurons", "Neuroblasts",
-  "Patterning Purkinjes", "Immature Purkinjes", "Early-born Purkinjes",
-  "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes",
+  "Immature Purkinjes", "Purkinjes 1", "Purkinjes 2", "Purkinjes 3", "Purkinjes 4",
+  "Maturing Purkinjes", "Patterning Purkinjes", "Early-born Purkinjes",
+  "Late-born Purkinjes 1", "Late-born Purkinjes 2",
   "Cycling Purkinjes",
   "Maturing PCs", "Early-born PCs", "Late-born PCs", "Patterning PCs",
   "GABA Progenitors", "GABA Progenitors 1", "GABA Progenitors 2", "MLIs",

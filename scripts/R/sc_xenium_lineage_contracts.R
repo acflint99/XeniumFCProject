@@ -8,8 +8,9 @@ sc_xenium_lineage_contract <- function(lineage) {
     VZ_PURKINJE = list(
       region = "VZ", query_broad_labels = c("Purkinje"),
       reference_label_column = "VZ_subcluster",
-      reference_labels = c("Patterning Purkinjes", "Early-born Purkinjes",
-                           "Immature Purkinjes", "Cycling Purkinjes", "Immature Neurons",
+      reference_labels = c("Immature Purkinjes", "Purkinjes 1", "Purkinjes 2",
+                           "Purkinjes 3", "Purkinjes 4", "Cycling Purkinjes", "Immature Neurons",
+                           "Patterning Purkinjes", "Early-born Purkinjes",
                            "Late-born Purkinjes 1", "Late-born Purkinjes 2",
                            "Maturing Purkinjes")
     ),

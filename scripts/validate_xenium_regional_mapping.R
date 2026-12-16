@@ -51,12 +51,12 @@ for (branch in branches) {
   }
   if (branch == "VZ") {
     approved <- c(
-      "Patterning Purkinjes", "Bergmann Glia", "Radial Glia", "GABA Progenitors",
-      "Early-born Purkinjes", "Astroglia", "Maturing Purkinjes", "Cycling Progenitors",
-      "iCN", "Golgi Cells", "Late-born Purkinjes 1", "Immature Neurons",
-      "Cycling Progenitors", "MLIs", "Pre-OPCs", "Late-born Purkinjes 2", "VZPs",
+      "Purkinjes 1", "Bergmann Glia", "Radial Glia", "GABA Progenitors",
+      "Immature Purkinjes", "Astroglia", "Maturing Purkinjes", "Cycling Progenitors",
+      "iCN", "Golgi Cells", "Purkinjes 2", "Immature Neurons",
+      "Cycling Progenitors", "MLIs", "Pre-OPCs", "Purkinjes 3", "VZPs",
       "RL VZ", "OPCs", "Ependymal Cells", "Glial Progenitors", "Cycling Progenitors",
-      "Mature UBCs", "Cycling VZPs", "Cycling Purkinjes",
+      "Purkinjes 4", "Cycling VZPs", "Cycling Purkinjes",
       "Unresolved", "Unresolved", "Unresolved", "Unresolved"
     )
     labels <- read.csv(label_path, stringsAsFactors = FALSE)
