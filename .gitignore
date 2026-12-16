@@ -47,3 +47,5 @@ logs/
 .Rproj.user_backup/
 outputs_OLD/
 scripts/OLD/
+/outputs/
+/scripts/xenium_compare_subclusters_spearman.R.bak
