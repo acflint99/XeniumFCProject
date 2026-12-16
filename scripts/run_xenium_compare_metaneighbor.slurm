@@ -36,7 +36,7 @@ case "${SLURM_ARRAY_TASK_ID:?Submit this launcher as its configured array}" in
   3) reference=science ;;
   *) echo "Invalid reference array task." >&2; exit 2 ;;
 esac
-out_root="${METANEIGHBOR_OUT:-outputs/xenium/metaneighbor_original}"
+out_root="${METANEIGHBOR_OUT:-outputs/xenium/reference_comparison/metaneighbor_original}"
 panel="${REFERENCE_PANEL_JSON:-data/FCXeniumProject/FB124_X_G/gene_panel.json}"
 science_block_rows="${METANEIGHBOR_SCIENCE_BLOCK_ROWS:-512}"
 options=("--reference=${reference}" "--out=${out_root}" "--panel-json=${panel}" "--science-block-rows=${science_block_rows}")

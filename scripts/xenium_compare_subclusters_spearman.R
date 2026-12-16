@@ -7,10 +7,10 @@ arg <- function(key, default) {
   if(length(v)) sub("^[^=]+=", "", v) else default
 }
 if(any(!grepl("^--(base|cache|out)=.+$",args) & args!="--dry-run")) stop("Use --base=DIR --cache=FILE --out=NEW_DIR [--dry-run]")
-base <- arg("--base","outputs/xenium")
+base <- arg("--base","outputs/xenium/sc")
 main <- file.path(base,"sc_subcluster_spearman_multimethod_20261214")
 cache <- arg("--cache",file.path(main,"pooled_counts.rds"))
-out <- arg("--out",file.path(base,"subcluster_self_correlation_20261214"))
+out <- arg("--out","outputs/xenium/subcluster_label_troubleshooting/subcluster_self_correlation_20261214")
 methods <- c("raw","full_panel","top250","top500","top1000","top2000")
 paths <- setNames(c(file.path(main,"raw","genes_used.csv"),file.path(main,"standardized","genes_used.csv"),file.path(base,"sc_subcluster_spearman_varstd_top250","variable-standardized","genes_used.csv"),file.path(main,"variable-standardized","genes_used.csv"),file.path(base,"sc_subcluster_spearman_varstd_top1000","variable-standardized","genes_used.csv"),file.path(base,"sc_subcluster_spearman_varstd_top2000","variable-standardized","genes_used.csv")),methods)
 for(p in c(cache,paths)) if(!file.exists(p)||file.info(p)$size<=0) stop("Missing input: ",p)
@@ -43,7 +43,7 @@ writeLines(c("Log1p CPM over shared detected genes before filtering; standardiza
 colors <- circlize::colorRamp2(c(-1,0,1),c("#2166AC","#F7F7F7","#B2182B"))
 save_heat <- function(r,stem,title,cluster=FALSE,numbers=FALSE,observed=FALSE){
   n <- nrow(r); w <- max(8,5+n*.24); h <- max(7,4+n*.24)
-  hc <- if(cluster) hclust(as.dist(pmax(1-r,0)),method="average") else FALSE
+  hc <- if(cluster) hclust(as.dist(pmax(0,1-r)),method="average") else FALSE
   off <- r[row(r)!=col(r)]; lo <- min(off); hi <- max(off)
   pal <- if(observed && hi>lo) circlize::colorRamp2(c(lo,(lo+hi)/2,hi),c("#FFF7EC","#FC8D59","#990000")) else colors
   draw <- function(){

@@ -3,7 +3,7 @@ options(bitmapType='cairo')
 a <- commandArgs(TRUE)
 if(any(!a %in% c('--dry-run','--sc-only','--xenium-only'))) stop('Unknown argument')
 if(all(c('--sc-only','--xenium-only') %in% a)) stop('Choose one dataset')
-root <- 'outputs/xenium/marker_heterogeneity_project_markers_20261215'
+root <- 'outputs/xenium/subcluster_label_troubleshooting/marker_heterogeneity_project_markers_20261215'
 paths <- c(xenium='outputs/xenium/vz_rl/nonspatial/relabel_20261210_metadata_only/03_merged/rds/Xenium_VZRL_merged.rds',sc='/data/project/zluo_lab/02_seurat_harmony_res2.5_dims50.rds')
 if('--sc-only'%in%a) paths <- paths['sc']; if('--xenium-only'%in%a) paths <- paths['xenium']
 for(p in c('Seurat','Matrix','ggplot2','Cairo','here')) if(!requireNamespace(p,quietly=TRUE)) stop('Missing package: ',p)

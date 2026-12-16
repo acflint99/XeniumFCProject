@@ -10,7 +10,7 @@ arg <- function(key, default) {
 }
 if (any(!grepl('^--(input|out-dir|reduction)=.+$', args) & !args %in% c('--dry-run','--overwrite')) || all(c('--dry-run','--overwrite') %in% args)) stop(usage)
 input <- arg('--input', '/data/project/zluo_lab/02_seurat_harmony_res2.5_dims50.rds')
-out <- arg('--out-dir', 'outputs/xenium/sc_subcluster_spearman_multimethod_20261214/umap')
+out <- arg('--out-dir', 'outputs/xenium/sc/sc_subcluster_spearman_multimethod_20261214/umap')
 reduction <- arg('--reduction', 'umap')
 paths <- file.path(out, paste0('ZluoSC_Original_Seurat_Clusters_UMAP.', c('tif','pdf')))
 cat('Input:', input, '\nReduction:', reduction, '\nOutputs:\n', paste(paths, collapse='\n'), '\n')

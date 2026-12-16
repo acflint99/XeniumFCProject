@@ -3,7 +3,7 @@
 # Expected HPC runtime: 0.5-4 h/reference, low confidence; no local full analysis.
 # --dry-run / --list: <1 minute, paths/dependencies only; no large RDS/HDF5 reads.
 args <- commandArgs(trailingOnly = TRUE)
-flags <- c("--dry-run", "--list", "--legacy-query-labels", "--ubc-by-branch", "--help")
+flags <- c("--dry-run", "--list", "--legacy-query-labels", "--ubc-by-branch", "--purkinje-by-branch", "--help")
 keys <- c("reference", "query", "aldinger", "sepp", "science", "panel-json", "out", "seed", "feature-cells", "max-dense-gib", "science-block-rows", "science-extract")
 opt <- list()
 for (a in args) {
@@ -22,8 +22,8 @@ if ("--help" %in% args) {
       "All eligible named cells are considered; rank-constant cells are excluded only from MetaNeighbor scoring and audited. feature-cells=10000 caps feature-selection sampling only.\n",
       "--legacy-query-labels preserves saved legacy Endothelial/Pericytes query labels and marks every output as legacy; it does not modify the object.\n",
       "--ubc-by-branch scores fine labels with VZ and residual UBCs separated.\n",
+      "--purkinje-by-branch compares VZ and RL Late-born Purkinjes 1 separately.\n",
       "seed=42; max-dense-gib=32 bounds a single dense rank matrix, not total job memory.\n",
-      "--science-extract=DIR uses validated raw counts for the Science task.\n",
       "science-block-rows=512 controls Science HDF5 I/O block size only (1–1024); it does not change selected cells or scores.\n",
       "Uses official fast_version=TRUE, one_vs_best=FALSE, symmetric_output=FALSE.\n",
       "No bootstrapping, automatic found threshold, label changes or package installation.\n", sep="")
@@ -44,7 +44,7 @@ query <- path(value("query",file.path(config$project$outputs_dir,"xenium","vz_rl
 panel_file <- path(value("panel-json","data/FCXeniumProject/FB124_X_G/gene_panel.json"))
 ref <- value("reference", "aldinger")
 if (!ref %in% refs) stop("Invalid --reference.")
-out_root <- path(value("out",file.path(config$project$outputs_dir,"xenium","metaneighbor_original")))
+out_root <- path(value("out",file.path(config$project$outputs_dir,"xenium","reference_comparison","metaneighbor_original")))
 out <- file.path(out_root, ref)
 required <- c("Matrix","SeuratObject","SummarizedExperiment","jsonlite","MetaNeighbor")
 available <- setNames(vapply(required,requireNamespace,TRUE,quietly=TRUE),required)
@@ -92,7 +92,15 @@ source(here::here("scripts","R","corrected_broad_labels.R"))
 set.seed(seed); started <- Sys.time()
 legacy_query_labels <- "--legacy-query-labels" %in% args
 ubc_by_branch <- "--ubc-by-branch" %in% args
-if (ubc_by_branch && legacy_query_labels) stop("Branch-specific UBC comparisons require current approved query labels.")
+purkinje_by_branch <- "--purkinje-by-branch" %in% args
+branch_diagnostic <- ubc_by_branch || purkinje_by_branch
+if ((ubc_by_branch && purkinje_by_branch) || (branch_diagnostic && legacy_query_labels)) {
+  stop("Select one branch diagnostic with current approved query labels.")
+}
+branch_level <- if (purkinje_by_branch) "purkinje_branch" else "ubc_branch"
+analysis_driver <- normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)),
+                                 mustWork = TRUE)
+purkinje_helper <- file.path(dirname(analysis_driver), "R", "purkinje_reference_groups.R")
 input_info <- file.info(inputs)
 expected_path <- resolve_config_path(config$inputs$xenium_panel_genes,config)
 panel <- mn_panel(panel_file,if(file.exists(expected_path)) readRDS(expected_path) else NULL)
@@ -104,10 +112,15 @@ if (anyDuplicated(manifest$sample_id) || !mn_text(manifest$sample_id) || !setequ
 if (!legacy_query_labels && !identical(as.character(qmd$corrected_broad_label),map_corrected_broad_labels(qmd$comb_subcluster,qmd$consensus_label))) stop("Query labels differ from approved fine-to-broad map. Use --legacy-query-labels only for the saved legacy Endothelial object.")
 if (legacy_query_labels && !"Endothelial" %in% as.character(qmd$comb_subcluster)) stop("--legacy-query-labels requires the saved legacy Endothelial fine label; refusing an unnecessary legacy mode.")
 for(level in levels_q) reference_similarity_order(unique(qmd[[level]]),level,legacy_query_labels=legacy_query_labels)
-if (ubc_by_branch) {
-  source(here::here("scripts", "R", "ubc_reference_groups.R"))
-  qmd$ubc_branch <- ubc_reference_groups(qmd)
-  levels_q <- "ubc_branch"
+if (branch_diagnostic) {
+  if (purkinje_by_branch) {
+    source(purkinje_helper)
+    qmd[[branch_level]] <- purkinje_reference_groups(qmd)
+  } else {
+    source(here::here("scripts", "R", "ubc_reference_groups.R"))
+    qmd[[branch_level]] <- ubc_reference_groups(qmd)
+  }
+  levels_q <- branch_level
 }
 qx <- mn_extract_counts(obj,"Xenium",rownames(qmd),panel); qc <- qx$counts
 rm(obj); gc()
@@ -188,7 +201,7 @@ study <- c(rep("xenium",ncol(qc)),rep(ref,ncol(rc)))
 rl <- sort(unique(as.character(rmd[[original_label]])))
 if(length(rl)<2L) stop("Reference has fewer than two original named populations.")
 for(level in levels_q) {
-  ql <- if (ubc_by_branch) sort(unique(qmd[[level]])) else reference_similarity_order(unique(qmd[[level]]),level,legacy_query_labels=legacy_query_labels)
+  ql <- if (branch_diagnostic) sort(unique(qmd[[level]])) else reference_similarity_order(unique(qmd[[level]]),level,legacy_query_labels=legacy_query_labels)
   if(length(ql)<2L) stop("Fewer than two query populations.")
   message("MetaNeighborUS fast cell-level comparison: ",ref," / ",level)
   result <- MetaNeighbor::MetaNeighborUS(var_genes=genes,dat=dat,study_id=study,
@@ -214,6 +227,7 @@ writeLines(c(paste("Reference:",ref,"original label:",original_label),paste("See
   "Raw-count within-cell ranks. Feature selection uses random cells only. Cells with constant values across selected HVGs cannot be ranked; they alone are excluded from AUROC scoring and recorded in rank_constant_cell_audit.csv.",
   if (legacy_query_labels) "LEGACY QUERY LABEL MODE: saved standalone Endothelial and Pericytes labels are preserved as-is for this comparison; results are not under the current Vascular = Endothelial + Pericytes convention." else "CURRENT QUERY LABEL MODE: the saved labels were validated against the approved fine-to-broad map.",
   if (ubc_by_branch) "UBC diagnostic: splits two shared labels by recorded VZ/Residual branch; retains all other fine query classes as controls." else NULL,
+  if (purkinje_by_branch) "Purkinje diagnostic: splits Late-born Purkinjes 1 by recorded VZ/RL branch; retains all other fine query classes as controls." else NULL,
   "Cross-dataset directional AUROCs and their arithmetic mean; chance discrimination=0.5. Ties in best matches are retained and counted.",
   "No resampling confidence intervals, accuracy claims, found threshold, cell relabeling, integration or source writes.",
   "No donor-held-out validation: same references contributed to annotation, so this is transcriptional consistency evidence.",
@@ -221,7 +235,14 @@ writeLines(c(paste("Reference:",ref,"original label:",original_label),paste("See
   capture.output(sessionInfo())),file.path(out,"methods_and_session.txt"))
 snapshot_sources <- c("xenium_compare_metaneighbor.R","R/metaneighbor_original_io.R","R/metaneighbor_results.R","R/science_original_reference.R","R/reference_similarity_plots.R","R/corrected_broad_labels.R","color_palette.R")
 if (ubc_by_branch) snapshot_sources <- c(snapshot_sources, "R/ubc_reference_groups.R")
-for(f in snapshot_sources) if(!file.copy(here::here("scripts",f),file.path(out,paste0(gsub("/","_",f),".snapshot")))) stop("Could not snapshot analysis source: ", f)
+if (purkinje_by_branch) snapshot_sources <- c(snapshot_sources, "R/purkinje_reference_groups.R")
+for (f in snapshot_sources) {
+  source_file <- switch(f, "xenium_compare_metaneighbor.R" = analysis_driver,
+                        "R/purkinje_reference_groups.R" = purkinje_helper, here::here("scripts", f))
+  if (!file.copy(source_file, file.path(out, paste0(gsub("/", "_", f), ".snapshot")))) {
+    stop("Could not snapshot analysis source: ", f)
+  }
+}
 file.copy(attr(config,"config_path"),file.path(out,"config_snapshot.yml"))
 file.copy(inputs[["manifest"]],file.path(out,"sample_manifest_snapshot.csv"))
 stems <- paste(ref,levels_q,sep="_")

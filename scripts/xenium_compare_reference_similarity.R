@@ -3,7 +3,7 @@
 # Expected HPC runtime: 1–6 h, low confidence (original full-reference sizes unknown).
 # --dry-run checks paths only (<1 min); --inspect loads one object at a time.
 args <- commandArgs(trailingOnly = TRUE)
-flags <- c("--dry-run", "--list", "--inspect", "--science-plan", "--panel-inspect", "--legacy-query-labels", "--ubc-by-branch", "--help")
+flags <- c("--dry-run", "--list", "--inspect", "--science-plan", "--panel-inspect", "--legacy-query-labels", "--ubc-by-branch", "--purkinje-by-branch", "--help")
 keys <- c("query", "out", "query-assay", "sample-column", "bootstrap", "seed",
           "aldinger", "sepp", "science", "aldinger-label", "sepp-label", "science-label",
           "aldinger-assay", "sepp-assay", "science-assay", "references",
@@ -34,6 +34,7 @@ if ("--help" %in% args) {
       "Default bootstrap=100; uncertainty conditions on fixed reference profiles.\n",
       "--legacy-query-labels preserves saved standalone Endothelial/Pericytes query labels and marks outputs as legacy; it does not modify the object.\n",
       "--ubc-by-branch compares VZ and residual UBCs separately and exports marker profiles.\n",
+      "--purkinje-by-branch compares VZ and RL Late-born Purkinjes 1 separately.\n",
       "--science-extract=DIR uses validated Science raw counts from a saved extract.\n",
       "Use a NEW --out directory for each run; existing directories are protected.\n", sep = "")
   quit(save = "no")
@@ -92,7 +93,7 @@ if ("--panel-inspect" %in% args) {
 }
 query <- path(value("query", file.path(config$project$outputs_dir, "xenium", "vz_rl",
                                       "nonspatial", "03_merged", "rds", "Xenium_VZRL_merged.rds")))
-out <- path(value("out", file.path(config$project$outputs_dir, "xenium", "reference_similarity")))
+out <- path(value("out", file.path(config$project$outputs_dir, "xenium", "reference_comparison", "reference_similarity")))
 refs <- strsplit(value("references", "aldinger,sepp,science"), ",", fixed = TRUE)[[1L]]
 if (!length(refs) || anyDuplicated(refs) || any(!refs %in% c("aldinger", "sepp", "science"))) stop("Invalid --references.")
 # Use only paths upstream of project filtering, gene-panel subsetting, and relabeling.
@@ -160,7 +161,15 @@ B <- suppressWarnings(as.numeric(value("bootstrap", "100")))
 seed <- suppressWarnings(as.numeric(value("seed", "42")))
 legacy_query_labels <- "--legacy-query-labels" %in% args
 ubc_by_branch <- "--ubc-by-branch" %in% args
-if (ubc_by_branch && legacy_query_labels) stop("Branch-specific UBC comparisons require current approved query labels.")
+purkinje_by_branch <- "--purkinje-by-branch" %in% args
+branch_diagnostic <- ubc_by_branch || purkinje_by_branch
+if ((ubc_by_branch && purkinje_by_branch) || (branch_diagnostic && legacy_query_labels)) {
+  stop("Select one branch diagnostic with current approved query labels.")
+}
+branch_level <- if (purkinje_by_branch) "purkinje_branch" else "ubc_branch"
+analysis_driver <- normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)),
+                                 mustWork = TRUE)
+purkinje_helper <- file.path(dirname(analysis_driver), "R", "purkinje_reference_groups.R")
 if (length(B) != 1L || !is.finite(B) || B < 0 || B != floor(B) || B > 100000) stop("Invalid bootstrap count.")
 if (!is.finite(seed) || seed < 0 || seed > .Machine$integer.max || seed != floor(seed)) stop("Invalid seed.")
 map_inputs <- if (any(nzchar(feature_maps))) {
@@ -475,10 +484,15 @@ if (!legacy_query_labels && !identical(as.character(md$corrected_broad_label), m
 }
 if (legacy_query_labels && !"Endothelial" %in% as.character(md$comb_subcluster)) stop("--legacy-query-labels requires the saved legacy Endothelial fine label; refusing an unnecessary legacy mode.")
 for (level in levels_q) reference_similarity_order(unique(as.character(md[[level]])), level, legacy_query_labels = legacy_query_labels)
-if (ubc_by_branch) {
-  source(here::here("scripts", "R", "ubc_reference_groups.R"))
-  md$ubc_branch <- ubc_reference_groups(md)
-  levels_q <- c("comb_subcluster", "ubc_branch")
+if (branch_diagnostic) {
+  if (purkinje_by_branch) {
+    source(purkinje_helper)
+    md[[branch_level]] <- purkinje_reference_groups(md)
+  } else {
+    source(here::here("scripts", "R", "ubc_reference_groups.R"))
+    md[[branch_level]] <- ubc_reference_groups(md)
+  }
+  levels_q <- c("comb_subcluster", branch_level)
 }
 query_data <- list()
 for (level in rev(levels_q)) {
@@ -582,7 +596,7 @@ for (ref in refs) {
     qi <- lapply(ql, function(x) which(qd$pairs$label == x)); names(qi) <- ql
     qm <- vapply(qi, function(i) rowMeans(q[, i, drop = FALSE]), numeric(length(common)))
     # Remove genes constant across either dataset's label profiles; record every gene.
-    if (level == "ubc_branch") {
+    if (level == branch_level) {
       keep <- rownames(qm) %in% background_genes
       # Export shared-panel expression for marker review before dropping constant genes.
       requested <- c("EOMES", "OTX2", "RSPO3", "GRIA2", "TRPC3", "CBLN1", "RELN",
@@ -590,8 +604,14 @@ for (ref in refs) {
                      "ITPR1", "CA8", "GAD1", "GAD2", "SLC1A3", "SOX9", "GFAP",
                      "AQP4", "SLC1A2", "TNC", "FABP7", "GABRA6", "SLC17A7",
                      "NEUROD1", "SLC17A6")
+      if (purkinje_by_branch) {
+        requested <- c("VSTM2L", "RPRM", "KCNC1", "CALB1", "PCP2", "PCP4", "RORA",
+                       "ITPR1", "CA8", "FOXP4", "EBF1", "RORB", "GAD1", "GAD2",
+                       "PAX2", "TH", "DBH", "PAX5", "SCG2", "NEUROD1",
+                       "SLC17A7", "SLC17A6", "EOMES", "MEIS2", "GABRA6", "ATOH1")
+      }
       markers <- intersect(requested, common)
-      if (!length(markers)) stop("No UBC identity markers shared with ", ref)
+      if (!length(markers)) stop("No diagnostic markers shared with ", ref)
       write_table(data.frame(gene = requested, shared = requested %in% markers),
                   paste0(ref, "_marker_coverage.csv"))
       write_table(data.frame(gene = rep(markers, ncol(q)),
@@ -612,11 +632,11 @@ for (ref in refs) {
     write_table(data.frame(gene = common, variable_in_both = keep), paste0(stem, "_genes.csv"))
     q <- q[keep, , drop = FALSE]; qm <- qm[keep, , drop = FALSE]; r <- r[keep, , drop = FALSE]
     qb <- rowMeans(qm); rb <- rowMeans(r)
-    if (ubc_by_branch && level == "comb_subcluster") {
+    if (branch_diagnostic && level == "comb_subcluster") {
       background_genes <- rownames(qm)
       background <- qb
     }
-    if (level == "ubc_branch") qb <- background[rownames(qm)]
+    if (level == branch_level) qb <- background[rownames(qm)]
     raw <- score(qm, r)
     fast_specific <- make_reference_spearman(r - rb)
     specific <- fast_specific(qm - qb)
@@ -670,14 +690,14 @@ for (ref in refs) {
     }
     plot_order <- write_reference_heatmaps(raw, specific, file.path(heatmap_dir, paste0(stem, "_heatmaps.pdf")),
                              paste(ref, level, if (legacy_query_labels) "[LEGACY QUERY LABELS]" else ""), display,
-                             query_level = if (level == "ubc_branch") NULL else level, legacy_query_labels = legacy_query_labels)
+                             query_level = if (level == branch_level) NULL else level, legacy_query_labels = legacy_query_labels)
     write_table(data.frame(top_to_bottom = seq_along(plot_order), query_label = plot_order), paste0(stem, "_heatmap_row_order.csv"))
   }
   rm(rc); gc()
 }
 current_info <- file.info(inputs)
-if (ubc_by_branch && (!identical(current_info$size, input_info$size) ||
-                      !identical(current_info$mtime, input_info$mtime))) stop("An input changed during UBC analysis.")
+if (branch_diagnostic && (!identical(current_info$size, input_info$size) ||
+                          !identical(current_info$mtime, input_info$mtime))) stop("An input changed during the branch analysis.")
 provenance <- data.frame(dataset = names(inputs), path = unname(inputs),
                          size_bytes = current_info$size, mtime = as.character(current_info$mtime))
 write_table(provenance, "input_provenance.csv")
@@ -699,6 +719,7 @@ writeLines(c(paste("Started:", started), paste("Finished:", Sys.time()),
              "References: pooled label count pseudobulks; cell weighted within reference label.",
              "Specificity: Spearman after subtracting per-gene mean across labels within each dataset.",
              if (ubc_by_branch) "UBC diagnostic: splits two shared labels by recorded VZ/Residual branch. Specificity uses the unsplit fine-label background and variable genes; marker profiles are descriptive." else NULL,
+             if (purkinje_by_branch) "Purkinje diagnostic: splits Late-born Purkinjes 1 by recorded VZ/RL branch. Specificity uses the unsplit fine-label background and variable genes." else NULL,
              "Bootstrap: query samples within label; fixed reference and fixed background; 95% percentile intervals.",
              "Heatmaps: raw correlations use observed-range colors (blue may be positive); specificity uses symmetric zero-centered colors; legends show actual Spearman rho.",
              if (legacy_query_labels) "LEGACY QUERY LABEL MODE: saved standalone Endothelial and Pericytes labels are preserved as-is for this comparison; results are not under the current Vascular = Endothelial + Pericytes convention." else "CURRENT QUERY LABEL MODE: saved labels were validated against the approved fine-to-broad map.",
@@ -710,7 +731,7 @@ writeLines(c(paste("Started:", started), paste("Finished:", Sys.time()),
              if (nzchar(science_extract)) paste("Science validated raw-count extract:", science_extract) else NULL,
              "Science summaries are recomputed for selected cells in bounded blocks, never taken from whole-reference MeanExpression. Source objects and published labels are unchanged.",
              capture.output(sessionInfo())), file.path(out, "methods_and_session.txt"))
-file.copy(here::here("scripts", "xenium_compare_reference_similarity.R"), file.path(out, "script_snapshot.R"))
+file.copy(analysis_driver, file.path(out, "script_snapshot.R"))
 file.copy(attr(config, "config_path"), file.path(out, "config_snapshot.yml"))
 file.copy(resolve_config_path(config$manifests$samples, config), file.path(out, "sample_manifest_snapshot.csv"))
 file.copy(here::here("scripts", "R", "science_original_reference.R"), file.path(out, "science_reader_snapshot.R"))
@@ -719,5 +740,6 @@ file.copy(here::here("scripts", "color_palette.R"), file.path(out, "color_palett
 if (ubc_by_branch) {
   file.copy(here::here("scripts", "R", "ubc_reference_groups.R"), file.path(out, "ubc_reference_groups_snapshot.R"))
 }
+if (purkinje_by_branch) file.copy(purkinje_helper, file.path(out, "purkinje_reference_groups_snapshot.R"))
 writeLines("Complete; review best_matches tables alongside all_correlations and gene coverage.", file.path(out, "COMPLETED.txt"))
 message("Completed in ", round(as.numeric(difftime(Sys.time(), started, units = "mins")), 1), " minutes: ", out)

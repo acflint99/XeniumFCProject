@@ -2,9 +2,9 @@
 options(bitmapType='cairo')
 a <- commandArgs(TRUE)
 arg <- function(k,d) {v <- a[startsWith(a,paste0(k,'='))]; if(length(v)>1) stop(k); if(length(v)) sub('^[^=]+=','',v) else d}
-base <- 'outputs/xenium'; main <- file.path(base,'sc_subcluster_spearman_multimethod_20261214')
-out <- arg('--out',file.path(base,'branch_resolved_spearman_20261214'))
-input <- arg('--xenium',file.path(base,'vz_rl/nonspatial/relabel_20261210_metadata_only/03_merged/rds/Xenium_VZRL_merged.rds'))
+base <- 'outputs/xenium/sc'; main <- file.path(base,'sc_subcluster_spearman_multimethod_20261214')
+out <- arg('--out','outputs/xenium/subcluster_label_troubleshooting/branch_resolved_spearman_20261214')
+input <- arg('--xenium','outputs/xenium/vz_rl/nonspatial/relabel_20261210_metadata_only/03_merged/rds/Xenium_VZRL_merged.rds')
 cache <- file.path(main,'pooled_counts.rds')
 sets <- c(raw=file.path(main,'raw/genes_used.csv'),full_panel=file.path(main,'standardized/genes_used.csv'),top1000=file.path(base,'sc_subcluster_spearman_varstd_top1000/variable-standardized/genes_used.csv'),top2000=file.path(base,'sc_subcluster_spearman_varstd_top2000/variable-standardized/genes_used.csv'))
 mincells <- as.integer(arg('--min-cells','100')); stopifnot(is.finite(mincells),mincells>=1)

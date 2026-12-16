@@ -4,6 +4,7 @@
 
 - Answer workflow and rules questions from available context; inspect files only when current contents matter. For focused changes, read only relevant files and reuse findings unless they change.
 - Keep searches, tool output, and progress updates concise. Batch related remote checks where practical. Run required validation after the final edit; repeat a check only if a later edit affects it or it fails.
+- In the first progress update, flag tasks likely to use substantially more credits than a focused edit, such as broad repository reviews, long remote investigations, or repeated analysis of large files. Briefly explain the reason; treat this as a rough forecast, not a measured credit estimate or an automatic pause.
 - Use Cheaha only for tasks needing remote inputs, resource history, validation, or an authorized upload. Do not use sub-agents for routine questions, reviews, or focused edits.
 - Use portable tools such as `grep`, `find`, `sed`, and `awk`; do not use or recommend `rg`/ripgrep, including on Cheaha.
 
@@ -33,6 +34,13 @@
 - Use `--list` and/or `--dry-run` before expensive or multi-sample stages when the script supports them.
 - Never overwrite, delete, or replace existing RDS files, plots, manifests, or analysis outputs without explicit user authorization. Prefer the script's protected `--overwrite` mechanism after review.
 - Do not add raw Xenium data, large RDS objects, generated outputs, or Slurm logs to Git unless the user explicitly requests it and confirms the repository policy.
+
+## Xenium output placement
+
+- For every new or edited Xenium script and Slurm launcher, choose a stage-specific directory under `outputs/xenium/`; do not create a new analysis result directly in `outputs/xenium/`.
+- Put reference similarity and MetaNeighbor comparisons under `outputs/xenium/reference_comparison/`; single-cell versus Xenium comparisons and related SC plots under `outputs/xenium/sc/`; and subcluster-label audits, reviews, and troubleshooting under `outputs/xenium/subcluster_label_troubleshooting/`.
+- Keep established production and regional stages in their existing directories, including `preprocess/`, `annotation/`, `vz/`, `rl/`, `vz_rl/`, and `residual/`. If a new analysis does not fit an existing category, add an appropriately named subfolder under `outputs/xenium/` and document its purpose in `README.md`.
+- Update launcher defaults, downstream input paths, and README examples together when an output location changes. Preserve existing result directories and protected overwrite behavior.
 
 ## R and reproducibility conventions
 

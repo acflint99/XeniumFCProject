@@ -4,6 +4,16 @@ This directory contains the R and Slurm scripts used to analyze 10x Genomics Xen
 
 The downstream scripts generate spatial maps, cell-type proportions, cross-study comparisons, spatially variable genes, neighborhood enrichment, ligand–receptor results, gene-expression gradients, and trajectory-ready `h5ad` files.
 
+## Output folders
+
+Keep new cross-study results under the existing `outputs/xenium/` categories:
+
+- `reference_comparison/` for reference similarity and MetaNeighbor results.
+- `sc/` for single-cell versus Xenium Spearman comparisons and related SC plots.
+- `subcluster_label_troubleshooting/` for branch-resolved comparisons, self-correlation, final-label reviews, and label diagnostics.
+
+New scripts and launchers should choose a suitable subfolder instead of writing a new result directly into `outputs/xenium/`. Add a new, appropriately named subfolder when the existing categories do not fit, and document its purpose here. Use a new run directory within the appropriate category when an output already exists. The active drivers protect existing result directories. Regional and production stages continue to use their established stage folders, such as `preprocess/`, `vz/`, `rl/`, `vz_rl/`, `residual/`, and `annotation/`. The SC Spearman drivers require an explicit `--out`; put that directory under `outputs/xenium/sc/`.
+
 > [!IMPORTANT]
 > This is an active research workflow, not a packaged command-line pipeline. Intentional focused cohorts, Slurm array bounds, cluster selections, and some absolute HPC paths must be checked before each run. The execution order below is inferred from script inputs and outputs.
 
@@ -2946,9 +2956,31 @@ merge should take 1–5 minutes.
 ### VZ Purkinje-only spatial report
 
 `xenium_vz_09b_purkinje_reports.R` produces a separate, protected report for
-the five approved Purkinje subclusters only: Early-born, Immature, Late-born 1,
-Late-born 2, and Maturing Purkinjes. Each sample PDF contains a Purkinje-only
-spatial map (all non-Purkinje cells are grey context), five enlarged faceted
+the seven approved VZ Purkinje labels: Immature Purkinjes, Purkinjes 1,
+Purkinjes 2, Purkinjes 3, Purkinjes 4, Maturing Purkinjes, and Cycling Purkinjes. The
+resolution-1 raw clusters map to these labels as 4, 0, 10, 15, 22, 6, and 24,
+respectively. The numbered names describe distinct groups without assigning
+birth timing. This mapping was approved on 2026-12-15 for the current
+resolution-1 review. Historical mapped and merged RDS objects still contain
+their prior labels; they must be regenerated through the protected Stage-6
+application, Stage-7 mapping, and downstream merge/plot stages after the
+separate final annotation review settles its other label changes. Do not mix
+the new script taxonomy with pre-revision RDS outputs. The November
+`Immature Purkinjes` cluster IDs 5/23 came from a different
+resolution-1 clustering map and must not be matched to the current cluster IDs
+by number alone.
+The 2026-12-16 cluster-22 revision names this population Purkinjes 4 and
+maps it to the corrected broad Purkinje class. The Stage-10 canonical DotPlot
+adds CBLN1, RELN, and ZIC2 as three non-repeated *cluster-22 differential*
+markers, based on the final label review's depth-matched comparisons across
+41 tissue samples. These genes are also strong in UBC populations and are not
+established Purkinje-specific subtype markers. Interpret them alongside the
+Purkinje-core and RL/UBC contrast panels, especially the Stage-10b same-cell
+coexpression check. The read-only
+`validate_xenium_purkinje4_transition.R --revision=ID` checks a protected
+Stage-6 revision against its post-QC source before any production replacement.
+Each sample PDF
+contains a Purkinje-only spatial map (all non-Purkinje cells are grey context), enlarged faceted
 Purkinje panels, and the shared Purkinje marker DotPlot. The array reads the
 existing Stage-7 mapped VZ objects without modifying them and writes to
 `outputs/xenium/vz/09_purkinje_spatial_reports/`. Its dependent merge produces
@@ -2998,29 +3030,37 @@ results after the first run to refine these estimates.
 ### VZ Purkinje subcluster validation
 
 `xenium_vz_10_purkinje_subcluster_validation.R` is a read-only, sample-aware
-validation stage for the seven approved Purkinje subclusters. It reads each
+validation stage for the seven currently annotated Purkinje subclusters. It reads each
 Stage-7 mapped VZ sample separately, retains the current `VZ_subcluster`
 labels, and writes results to
 `outputs/xenium/vz/10_purkinje_subcluster_validation/`. It produces per-sample
 subcluster counts; marker availability; within-sample target-versus-other-PC
 expression and detection differences; sample-level sign-test consistency;
 ten-nearest-neighbor spatial label homophily; an expanded reference-informed
-marker DotPlot; and a separate ordered, multi-gene marker-optimization
+marker DotPlot; and a separate three-genes-per-subcluster
 DotPlot. A sample-consistency DotPlot shows the fraction of eligible samples
 with higher normalized expression in the target than in other Purkinje cells
 from the same sample. Dot size shows the number of eligible samples. Ties
 count as no increase in the plot and are excluded from the sign test.
-The expanded panel adds conserved Purkinje core genes (`RORA`, `PCP4`,
-`CA8`, `SKOR2`, `FOXP2`), birth-timing/patterning candidates (`TRPC3`, `TMEFF2`),
-and the existing project markers. Candidate markers are not treated as
-exclusive or as relabeling evidence: review the sample-aware validation table
-before interpreting a gene as subcluster specific. The primary marker DotPlot
-uses candidates from the current resolution-1 review in shared display order:
-Patterning, Immature, Early-born, Late-born 1, Late-born 2, Maturing, and
-Cycling. The expanded
-review panel retains alternatives and shared markers, including an immature
-neuronal-state block (`DCX`, `STMN2`, `TUBB2B`), but orders them after core-PC
-identity markers so they are not misread as defining pairs. The age-composition
+The canonical DotPlot assigns three non-repeated display genes to each group,
+prioritizing published Purkinje or developmental-state genes and filling gaps
+with sample-consistent local candidates: Immature (`DCX`, `STMN2`, `NREP`),
+Purkinjes 1 (`ITPR1`, `FOXP4`, `FOXP1`), Purkinjes 2 (`EBF1`, `EPHA4`,
+`PCDH10`), Purkinjes 3 (`ETV1`, `TRPC3`, `NELL1`), Purkinjes 4 (`CBLN1`,
+`RELN`, `ZIC2`), Maturing (`CALB1`,
+`EBF2`, `VSTM2L`), and Cycling (`TOP2A`, `CENPF`, `TPX2`). `NREP`, `NELL1`,
+and `VSTM2L` are local candidates rather than established Purkinje subtype
+markers; the canonical-candidate validation CSV records this distinction for
+every displayed gene. The Immature neuronal markers and cycling markers are
+not Purkinje-specific. The Purkinjes 4 display genes overlap strongly with
+UBC populations and must be treated as cluster-22 differential signals, not
+Purkinje-specific markers. Three genes appear under only one display group, but
+their expression is not necessarily exclusive to that group; the current
+sample-aware results do not establish a distinct published subtype for every
+numbered cluster. The expanded DotPlot retains further project-enriched local
+candidates and shared core markers for exploratory comparison. Review the
+sample-aware validation table before interpreting any gene as subcluster
+specific. The age-composition
 panel uses one 100%-stacked bar per PCW, pooling mapped Purkinje cells across
 the samples at that age and reporting the contributing sample count. The launcher is
 `run_xenium_vz_10_purkinje_subcluster_validation.slurm`; expected runtime is
@@ -3028,6 +3068,11 @@ the samples at that age and reporting the contributing sample count. The launche
 reached final output aggregation, with an 8-hour `short`-partition limit and
 128 GiB requested memory. It does not write or replace RDS objects, spatial
 coordinates, or labels.
+
+Resolution-1 raw cluster 11 is annotated separately as Immature Neurons.
+Its Purkinje affiliation remains unresolved. Stage 6 includes it in the
+global and Other displays and Stage 8 shows it in the Other spatial facets.
+Purkinje-only reports and composition plots use the remaining Purkinje labels.
 
 ### VZ Purkinje identity guardrails
 
@@ -3073,13 +3118,15 @@ limit and 128 GiB requested memory.
 
 `xenium_vz_10d_purkinje_reviewer_spatial_validation.R` creates a read-only,
 five-page PDF for figure review. It discovers PCW from the mapped RDS metadata
-and selects up to five age-spanning samples that contain all five approved PC
-subclusters, favoring complete requested-marker coverage and readable group
+and selects up to five age-spanning samples that contain all five displayed PC
+groups (Cycling is omitted from this focused report), favoring complete
+requested-marker coverage and readable group
 sizes; documented same-PCW display overrides may substitute an equally eligible
 sample without changing the age design. Each page shows five sample rows with side-by-side location of one
-highlighted subcluster and its two gene-expression maps: Early-born with
-`PTGER3`/`FOXP1`, Late-born 1 with `EBF2`/`VSTM2L`, Late-born 2 with
-`EN1`/`PCDH10`, Immature with `FOXP4`/`DCX`, and Maturing with `NXPH4`/`NELL1`.
+highlighted subcluster and its two gene-expression maps: Immature with
+`NREP`/`DCX`, Purkinjes 1 with `PTGER3`/`CNTNAP4`, Purkinjes 2 with
+`CDH13`/`EBF1`, Purkinjes 3 with `TMEFF2`/`TRPC3`, and Maturing with
+`CALB1`/`VSTM2L`.
 Each gene uses a shared 99th-percentile normalized-expression scale across the
 selected samples; unassayed genes are explicitly labelled rather than imputed.
 Outputs are written to

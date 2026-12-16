@@ -50,7 +50,7 @@ if [[ -n "${SCIENCE_COUNT_EXTRACT:-}" ]]; then
   driver_options+=("--science-extract=${SCIENCE_COUNT_EXTRACT}")
 fi
 echo "Reference similarity: job=${SLURM_JOB_ID:-manual}; start=$(date -Is)"
-echo "Panel: ${panel_json}; output: ${REFERENCE_SIMILARITY_OUT:-outputs/xenium/reference_similarity}"
+echo "Panel: ${panel_json}; output: ${REFERENCE_SIMILARITY_OUT:-outputs/xenium/reference_comparison/reference_similarity}"
 # Lightweight preflight: paths, dependencies and small original panel metadata only.
 Rscript --max-ppsize=500000 scripts/xenium_compare_reference_similarity.R "${driver_options[@]}" --dry-run
 # One process loads the originals sequentially; time reports peak resident memory
