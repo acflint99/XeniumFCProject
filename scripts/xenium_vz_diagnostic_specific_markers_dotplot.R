@@ -13,11 +13,13 @@ if (any(!args %in% c("--dry-run", "--overwrite")) ||
 
 config <- load_pipeline_config()
 marker_sets <- list(
-  "Early-born Purkinjes" = c("PTGER3", "ITPR1"),
-  "Immature Purkinjes" = c("FOXP4", "DAB1"),
-  "Late-born Purkinjes 1" = c("EBF2", "NDNF"),
-  "Late-born Purkinjes 2" = c("EBF1", "EN1", "PCDH10", "EPHA4"),
-  "Maturing Purkinjes" = c("CALB1", "NXPH4", "NELL1"),
+  "Immature Purkinjes" = c("NREP", "DCX"),
+  "Purkinjes 1" = c("PTGER3", "CNTNAP4"),
+  "Purkinjes 2" = c("CDH13", "EBF1"),
+  "Purkinjes 3" = c("TMEFF2", "TRPC3"),
+  # Cluster-22 differential markers, also observed in UBC populations.
+  "Purkinjes 4" = c("CBLN1", "RELN", "ZIC2"),
+  "Maturing Purkinjes" = c("CALB1", "VSTM2L", "EBF2"),
   "GABA Progenitors" = c("NEUROG2", "NHLH2", "PAX2", "TFAP2B"),
   "MLIs" = c("GRIK3", "LRRTM1"),
   "Golgi Cells" = c("NXPH2", "CDH22"),
@@ -67,9 +69,18 @@ if (!"VZ_subcluster" %in% names(metadata) || anyDuplicated(colnames(object)) ||
     !identical(rownames(metadata), colnames(object))) {
   stop("Invalid VZ object: VZ_subcluster metadata and unique aligned cells are required.")
 }
-if (!all(groups %in% metadata$VZ_subcluster)) {
-  stop("Expected VZ identities missing: ", paste(setdiff(groups, metadata$VZ_subcluster), collapse = ", "))
+required_groups <- c("Immature Purkinjes", "Purkinjes 1", "Purkinjes 2",
+                     "Purkinjes 3", "Purkinjes 4", "Maturing Purkinjes")
+missing_required <- setdiff(required_groups, as.character(metadata$VZ_subcluster))
+if (length(missing_required)) {
+  stop("Expected Purkinje identities missing: ", paste(missing_required, collapse = ", "))
 }
+absent_optional <- setdiff(groups, as.character(metadata$VZ_subcluster))
+if (length(absent_optional)) {
+  message("Omitting unobserved optional identity panels: ", paste(absent_optional, collapse = ", "))
+}
+marker_sets <- marker_sets[!names(marker_sets) %in% absent_optional]
+groups <- names(marker_sets)
 if (!"Xenium" %in% names(object@assays)) stop("Missing Xenium assay.")
 
 availability <- data.frame(
@@ -137,7 +148,8 @@ write.csv(data.frame(
   input_mtime = as.numeric(file.info(input)$mtime), plotted_cells = ncol(object),
   assay = "Xenium", layer = "data", group_by = "VZ_subcluster",
   groups = paste(groups, collapse = ";"),
-  marker_source = "Cluster-specific markers nominated from VZ top-marker heatmap",
+  marker_source = "Top-marker heatmap candidates plus CBLN1, RELN, ZIC2 depth-matched cluster-22 signals; latter overlap UBC expression",
+  omitted_unobserved_groups = paste(absent_optional, collapse = ";"),
   scaling = "Gene-wise z-score across plotted identities, clipped to [-2.5,2.5]",
   pdf_path = paths[["pdf"]], tiff_path = paths[["tiff"]]
 ), paths[["provenance"]], row.names = FALSE)

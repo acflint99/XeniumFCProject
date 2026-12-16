@@ -7,15 +7,7 @@ source(here("scripts", "color_palette.R"))
 source(here("scripts", "R", "spatial_report_helpers.R"))
 
 # High-contrast colors for the dedicated report's black spatial panels.
-purkinje_report_colors <- c(
-  "Patterning Purkinjes" = "#D55E00",
-  "Immature Purkinjes" = "#E69F00",
-  "Early-born Purkinjes" = "#CC79A7",
-  "Late-born Purkinjes 1" = "#009E73",
-  "Late-born Purkinjes 2" = "#7B2CBF",
-  "Maturing Purkinjes" = "#0072B2",
-  "Cycling Purkinjes" = "#F0E442"
-)
+purkinje_report_colors <- vz_palette[vz_dotplot_group_identities[["Purkinje"]]]
 
 generate_purkinje_spatial_report <- function(sample_id, input_rds_path, base_plot_dir) {
   message("--- Processing Purkinje report: ", sample_id, " ---")
@@ -35,6 +27,7 @@ generate_purkinje_spatial_report <- function(sample_id, input_rds_path, base_plo
 
   observed_labels <- unique(as.character(obj$VZ_subcluster))
   observed_labels <- observed_labels[!is.na(observed_labels) & nzchar(observed_labels)]
+  assert_current_vz_purkinje_labels(observed_labels)
   unsupported_labels <- setdiff(observed_labels, vz_subcluster_order)
   missing_colors <- setdiff(observed_labels, names(vz_palette))
   if (length(unsupported_labels) || length(missing_colors)) {

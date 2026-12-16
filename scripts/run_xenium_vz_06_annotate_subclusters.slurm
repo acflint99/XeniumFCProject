@@ -10,6 +10,7 @@
 #SBATCH --mail-user=acflint@uab.edu
 #SBATCH --mail-type=END,FAIL,INVALID_DEPEND
 
+set -euo pipefail
 module purge
 module load rc-base
 module load R/4.4.1-foss-2023b
@@ -32,6 +33,13 @@ case "${subcluster_resolution}" in
 esac
 if [[ "${VZ_SUBCLUSTER_OVERWRITE:-false}" == "true" ]]; then
   driver_options+=(--overwrite)
+fi
+if [[ -n "${VZ_SUBCLUSTER_LABEL_REVISION:-}" ]]; then
+  if [[ "${VZ_SUBCLUSTER_MODE:-review}" != "apply" ]]; then
+    echo "VZ_SUBCLUSTER_LABEL_REVISION requires VZ_SUBCLUSTER_MODE=apply." >&2
+    exit 2
+  fi
+  driver_options+=("--label-revision=${VZ_SUBCLUSTER_LABEL_REVISION}")
 fi
 
 case "${VZ_SUBCLUSTER_MODE:-review}" in

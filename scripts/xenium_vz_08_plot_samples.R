@@ -97,10 +97,16 @@ if (length(undersized_tiffs)) {
   )
 }
 message("Completed VZ spatial report for ", sample_id, ".")
-auto_combine_stage8_sample_reports_if_complete(
-  page_map = build_stage8_pcw_page_map(config, samples),
-  report_root = output_base,
-  branch = "VZ",
-  overwrite = overwrite,
-  pages_per_sample = 2L
+# A sibling array task may still be closing its PDF when all filenames first
+# become visible. The explicit dependent combine job performs strict final
+# validation after the whole array has finished.
+tryCatch(
+  auto_combine_stage8_sample_reports_if_complete(
+    page_map = build_stage8_pcw_page_map(config, samples),
+    report_root = output_base,
+    branch = "VZ",
+    overwrite = overwrite,
+    pages_per_sample = 2L
+  ),
+  error = function(error) message("Automatic VZ report merge deferred: ", conditionMessage(error))
 )

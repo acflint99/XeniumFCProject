@@ -115,6 +115,9 @@ workflow_dotplot_strip_colors <- function(labels, broad_colors = cluster_colors)
     "Differentiating GCs" = "Granule", "Migrating GCs" = "Granule",
     "Mature GCs" = "Granule", "Bergmann Glia" = "Glia",
     "BG Progenitors" = "Glia", "Maturing Purkinjes" = "Purkinje",
+    "Immature Purkinjes" = "Purkinje", "Purkinjes 1" = "Purkinje",
+    "Purkinjes 2" = "Purkinje", "Purkinjes 3" = "Purkinje",
+    "Purkinjes 4" = "Purkinje",
     # Historical names remain renderable for older objects only.
     "Maturing PCs" = "Purkinje", "GABA Progenitors" = "GABA"
   )

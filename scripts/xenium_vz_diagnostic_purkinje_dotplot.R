@@ -16,11 +16,9 @@ samples <- load_sample_manifest(config)
 # Fully legible genes only, left to right in the user-supplied cropped image.
 markers <- c("VSTM2L", "COL5A1", "ITPR1", "CNTNAP4", "NDRG1", "KCNC3",
              "NEFL", "NXPH4", "PCDH10", "BCL11A", "NPTX2", "RFTN1",
-             "EBF2", "EBF1", "RORB")
-groups <- c(
-  "Early-born Purkinjes", "Immature Purkinjes", "Late-born Purkinjes 1",
-  "Late-born Purkinjes 2", "Maturing Purkinjes"
-)
+             "EBF2", "EBF1", "RORB", "CBLN1", "RELN", "ZIC2")
+groups <- c("Immature Purkinjes", "Purkinjes 1", "Purkinjes 2",
+            "Purkinjes 3", "Purkinjes 4", "Maturing Purkinjes", "Cycling Purkinjes")
 input <- here(config$project$outputs_dir, "xenium", "vz", "06_subclusters",
               "rds", "Xenium_VZ_subclusters.rds")
 root <- here(config$project$outputs_dir, "xenium", "vz", "diagnostics", "purkinje_reference_markers")
@@ -102,7 +100,7 @@ if (any(!is.finite(as.matrix(plot$data[, c("avg.exp", "pct.exp", "avg.exp.scaled
 if (nrow(plot$data) != length(features) * length(groups)) stop("Incomplete gene-by-group expression summary.")
 dimensions <- workflow_dotplot_dimensions(plot)
 counts <- as.data.frame(table(pc_metadata$orig.ident, pc_metadata$VZ_subcluster,
-                              pc_metadata$Xenium_snn_res.0.8), stringsAsFactors = FALSE)
+                              pc_metadata$Xenium_snn_res.1), stringsAsFactors = FALSE)
 names(counts) <- c("sample_id", "VZ_subcluster", "source_cluster", "cells")
 counts <- counts[counts$cells > 0L, , drop = FALSE]
 if (sum(counts$cells) != ncol(object)) stop("PC cell counts do not reconcile.")
@@ -120,8 +118,8 @@ write.csv(data.frame(input_rds = normalizePath(input), input_size = file.info(in
                      source_cells = nrow(metadata), plotted_cells = ncol(object),
                      assay = "Xenium", layer = "data", group_by = "VZ_subcluster",
                      groups = paste(groups, collapse = ";"), markers = paste(markers, collapse = ";"),
-                     marker_source = "15 fully visible genes in user reference image; cropped right edge excluded",
-                     scaling = "Gene-wise z-score across four plotted PC groups, clipped to [-2.5,2.5]",
+                     marker_source = "15 fully visible genes in user reference image plus CBLN1, RELN, ZIC2 cluster-22 diagnostics; latter genes overlap UBC expression",
+                     scaling = "Gene-wise z-score across seven plotted PC groups, clipped to [-2.5,2.5]",
                      pdf_path = paths[["pdf"]], tiff_path = paths[["tiff"]]),
           paths[["provenance"]], row.names = FALSE)
 if (any(is.na(file.info(paths)$size) | file.info(paths)$size <= 0)) stop("Incomplete diagnostic outputs.")

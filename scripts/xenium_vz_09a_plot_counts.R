@@ -27,8 +27,8 @@ cluster_sets <- list(
     "VZPs", "Cycling VZPs", "GABA Progenitors", "Golgi Cells", "MLIs", "iCN"
   ),
   "Purkinje_Lineage" = c(
-    "VZPs", "Cycling VZPs", "Early-born Purkinjes",
-    "Late-born Purkinjes 1", "Late-born Purkinjes 2", "Maturing Purkinjes"
+    "VZPs", "Cycling VZPs", "Immature Purkinjes",
+    "Purkinjes 1", "Purkinjes 2", "Purkinjes 3", "Purkinjes 4", "Maturing Purkinjes"
   ),
   "Glial_Lineage" = c(
     "VZPs", "Cycling VZPs", "Radial Glia", "Cycling Radial Glia",
@@ -88,6 +88,7 @@ obj <- readRDS(input_path)
 required_metadata <- c("PCW", "VZ_subcluster", "orig.ident")
 missing_metadata <- setdiff(required_metadata, colnames(obj[[]]))
 if (length(missing_metadata)) stop("VZ subcluster input lacks metadata: ", paste(missing_metadata, collapse = ", "))
+assert_current_vz_purkinje_labels(obj$VZ_subcluster)
 missing_target_samples <- setdiff(target_samples, unique(as.character(obj$orig.ident)))
 if (length(missing_target_samples)) {
   stop("VZ count cohort is missing sample(s): ", paste(missing_target_samples, collapse = ", "))
